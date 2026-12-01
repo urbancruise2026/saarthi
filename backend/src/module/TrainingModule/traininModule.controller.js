@@ -15,6 +15,7 @@ import {
   deleteTrainingModuleById,
   getStartDate,
   saveStartDate,
+  getBatchForStartDate,
 } from "./traininModule.model.js";
 
 const DEPARTMENTS = { sales: ["presales", "telesales"] };
@@ -27,6 +28,10 @@ const MODULE_KEYS = [
   "sales1",
   "sales2_basics",
   "sales2_ratechart",
+  "ps_overview",
+  "ps_leads",
+  "ps_recorded_calls",
+  "ps_script",
 ];
 const PPT_EXT = /\.(pptx?|ppsx?)$/i;
 const MAX_PPT_SIZE = 20 * 1024 * 1024; // 20 MB (Cloudinary raw files ki limit)
@@ -199,26 +204,54 @@ const readKeys = (src) => {
   return { department, subDepartment };
 };
 
-export const fetchStartDate = asyncHandler(async (req, res) => {
+// ✅ Get Start Date
+// ✅ Get Start Date
+const fetchStartDate = asyncHandler(async (req, res) => {
   const { department, subDepartment } = readKeys(req.query);
-  const startDate = await getStartDate(department, subDepartment);
+  const batchId = String(req.query.batchId || "").trim();
+
+  const startDate = batchId
+    ? await getStartDate(department, subDepartment, batchId)
+    : null;
+
   return res
     .status(200)
     .json(new ApiResponse(200, { startDate }, "Start date fetched"));
 });
 
-export const updateStartDate = asyncHandler(async (req, res) => {
-  // TODO: yahan bhi Admin Manager ka role check lagao (apne auth middleware ke hisaab se)
+// ✅ Update Start Date
+const updateStartDate = asyncHandler(async (req, res) => {
   const { department, subDepartment } = readKeys(req.body);
+  const batchId = String(req.body.batchId || "").trim();
   const startDate = String(req.body.startDate || "");
+
+  if (!batchId) throw new ApiError(400, "Batch is required");
 
   if (!DATE_RE.test(startDate) || Number.isNaN(Date.parse(startDate))) {
     throw new ApiError(400, "Invalid start date");
   }
 
-  await saveStartDate(department, subDepartment, startDate);
+  const batch = await getBatchForStartDate(department, subDepartment, batchId);
+  if (!batch) throw new ApiError(400, "Invalid batch for this program");
+
+  // exactly 4 arguments: (department, subDepartment, batchId, startDate)
+  await saveStartDate(department, subDepartment, batch.batchId, startDate);
+
   return res
     .status(200)
-    .json(new ApiResponse(200, { startDate }, "Start date saved"));
+    .json(
+      new ApiResponse(
+        200,
+        { startDate, batchId: batch.batchId, batchName: batch.batchName },
+        "Start date saved",
+      ),
+    );
 });
-export { uploadTrainingModule, getTrainingModules, deleteTrainingModule };
+
+export {
+  uploadTrainingModule,
+  getTrainingModules,
+  deleteTrainingModule,
+  fetchStartDate,
+  updateStartDate,
+};

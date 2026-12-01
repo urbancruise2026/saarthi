@@ -9,7 +9,7 @@ import type {
 } from "@/redux/features/TrainingModule/traininModuleApi";
 
 import { fetchStartDate } from "@/redux/features/TrainingModule/trainingModuleSlice";
-
+import { fetchMyBatch } from "@/redux/features/TrainingBatch/trainingBatchSlice"; // apni slice file ka sahi path
 import {
   fetchMyReviews,
   saveTrainingReview,
@@ -35,6 +35,7 @@ import TrainingTrackTable from "@/components/training/TrainingTrackTable";
 import TrainingTablePreSales from "@/components/training/TrainingTablePreSales";
 
 import AddQuestionsModal from "@/components/training/GoogleMap/AddQuestionsModal";
+import BatchIdEmployee from "@/components/training/BatchIdEmployee";
 
 // Renders children on document.body so parent overflow/transform/z-index
 // can never clip or hide the modal.
@@ -54,6 +55,14 @@ export default function TrainingManager() {
   );
 
   const reviews = useAppSelector((state) => state.trainingReview.reviews);
+
+  // Login user ka batch (store me reducer key: trainingBatch)
+  const myBatch = useAppSelector(
+    (state: any) => state.trainingBatch?.myBatch ?? null,
+  );
+  const loadingMyBatch = useAppSelector(
+    (state: any) => state.trainingBatch?.loadingMyBatch ?? false,
+  );
 
   // Permissions
   const isSuperAdmin = currentEmployee?.access_role === "SUPER_ADMIN";
@@ -76,6 +85,10 @@ export default function TrainingManager() {
   const [showAddModule, setShowAddModule] = useState(false);
   const [showDateModal, setShowDateModal] = useState(false);
   const [showMapQuery, setShowMapQuery] = useState(false);
+  const [showBatchEmployee, setShowBatchEmployee] = useState(false);
+
+  // Batch check ho chuka hai ya nahi (taaki "access nahi" message flash na kare)
+  const [batchChecked, setBatchChecked] = useState(false);
 
   const [leadModal, setLeadModal] = useState<{
     category: TrainingCategory;
@@ -85,6 +98,16 @@ export default function TrainingManager() {
   // Training program check
   const hasProgram =
     subDepartment === "presales" || subDepartment === "telesales";
+
+  // Admin/HR ko hamesha page dikhega, baaki sirf tab jab batch me ho
+  // Admin ko bhi rokna ho to: const canBypassBatch = false;
+  const canBypassBatch = canViewTrackTable;
+  const isBatchChecking = !batchChecked || loadingMyBatch;
+  const isBlockedFromPresales =
+    subDepartment === "presales" &&
+    !canBypassBatch &&
+    !isBatchChecking &&
+    !myBatch;
 
   // Fetch reviews
   useEffect(() => {
@@ -103,6 +126,22 @@ export default function TrainingManager() {
         }),
       );
     }
+  }, [dispatch, hasProgram, department, subDepartment]);
+
+  // Fetch login user ka batch (batch id, name, employees, start date)
+  useEffect(() => {
+    if (!(hasProgram && department && subDepartment)) return;
+
+    let cancelled = false;
+    setBatchChecked(false);
+
+    dispatch(fetchMyBatch({ department, subDepartment })).finally(() => {
+      if (!cancelled) setBatchChecked(true);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [dispatch, hasProgram, department, subDepartment]);
 
   // Save review
@@ -148,6 +187,12 @@ export default function TrainingManager() {
         subDepartment: s,
       }),
     );
+    dispatch(
+      fetchMyBatch({
+        department: d,
+        subDepartment: s,
+      }),
+    );
   };
 
   // Department change
@@ -171,9 +216,11 @@ export default function TrainingManager() {
           }}
           onAddDate={() => setShowDateModal(true)}
           onAddMapQuery={() => setShowMapQuery(true)}
+          onAddBatchEmployee={() => setShowBatchEmployee(true)}
           showAdd={canAddTrainingModule}
           showAddDate={canAddTrainingModule}
           showAddMapQuery={canAddTrainingModule}
+          showAddBatchEmployee={canAddTrainingModule}
           showTrack={canViewTrackTable}
           onTrack={() =>
             setView((prev) => (prev === "track" ? "main" : "track"))
@@ -222,15 +269,32 @@ export default function TrainingManager() {
             {/* TRAINING TABLES */}
             {hasProgram &&
               (subDepartment === "presales" ? (
-                <TrainingTablePreSales
-                  subDepartment={subDepartment}
-                  reviews={reviews}
-                  startDate={startDate}
-                  onOpenReview={setActiveDay}
-                  onOpenLead={(category, moduleKey) =>
-                    setLeadModal({ category, moduleKey })
-                  }
-                />
+                !canBypassBatch && isBatchChecking ? (
+                  <div className="p-10 text-center text-lg font-bold text-slate-600">
+                    Loading...
+                  </div>
+                ) : isBlockedFromPresales ? (
+                  <div className="rounded-xl border border-dashed border-red-300 bg-red-50 px-5 py-16 text-center">
+                    <Users size={40} className="mx-auto mb-4 text-red-500" />
+                    <h3 className="text-lg font-bold text-red-700">
+                      Access Not Allowed
+                    </h3>
+                    <p className="mt-2 text-sm text-red-600">
+                      Aap kisi Pre-Sales batch me assign nahi ho. Apne HR se
+                      baat karein.
+                    </p>
+                  </div>
+                ) : (
+                  <TrainingTablePreSales
+                    subDepartment={subDepartment}
+                    reviews={reviews}
+                    startDate={startDate}
+                    onOpenReview={setActiveDay}
+                    onOpenLead={(category, moduleKey) =>
+                      setLeadModal({ category, moduleKey })
+                    }
+                  />
+                )
               ) : (
                 <TrainingTable
                   subDepartment={subDepartment}
@@ -298,6 +362,17 @@ export default function TrainingManager() {
               ],
             }}
             modules={[{ value: "google_maps", label: "Google Maps" }]}
+          />
+        </ModalPortal>
+      )}
+
+      {/* BATCH EMPLOYEE MODAL */}
+      {showBatchEmployee && (
+        <ModalPortal>
+          <BatchIdEmployee
+            department={department}
+            subDepartment={subDepartment}
+            onClose={() => setShowBatchEmployee(false)}
           />
         </ModalPortal>
       )}

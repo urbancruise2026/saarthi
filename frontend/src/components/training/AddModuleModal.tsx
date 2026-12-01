@@ -17,7 +17,7 @@ import { uploadTrainingModule } from "@/redux/features/TrainingModule/trainingMo
 import {
   MAX_PPT_MB,
   MAX_VIDEO_MB,
-  MODULE_OPTIONS,
+  getModuleOptions,
   type ModuleKey,
 } from "./constants";
 import { getFileType } from "./utils";
@@ -54,6 +54,9 @@ export default function AddModuleModal({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const isLeadVideo = category === "lead_video";
+
+  // Sub department ke hisaab se modules
+  const moduleOptions = getModuleOptions(subDepartment);
 
   const changeCategory = (c: TrainingCategory) => {
     setCategory(c);
@@ -200,6 +203,7 @@ export default function AddModuleModal({
                   onChange={(e) => {
                     setDepartment(e.target.value as Department);
                     setSubDepartment("");
+                    setModuleKey(""); // department badli to module reset
                     setError("");
                   }}
                   className="h-10 w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 pr-8 text-sm font-semibold text-slate-800 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-slate-100"
@@ -224,6 +228,7 @@ export default function AddModuleModal({
                   disabled={!department || uploading}
                   onChange={(e) => {
                     setSubDepartment(e.target.value as SubDepartment);
+                    setModuleKey(""); // sub dept badli to module reset
                     setError("");
                   }}
                   className="h-10 w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 pr-8 text-sm font-semibold text-slate-800 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:cursor-not-allowed disabled:bg-slate-100"
@@ -252,15 +257,19 @@ export default function AddModuleModal({
             <div className="relative">
               <select
                 value={moduleKey}
-                disabled={uploading}
+                disabled={uploading || !subDepartment}
                 onChange={(e) => {
                   setModuleKey(e.target.value as ModuleKey | "");
                   setError("");
                 }}
-                className="h-10 w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 pr-8 text-sm font-semibold text-slate-800 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-slate-100"
+                className="h-10 w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 pr-8 text-sm font-semibold text-slate-800 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:cursor-not-allowed disabled:bg-slate-100"
               >
-                <option value="">Select Module</option>
-                {MODULE_OPTIONS.map((m) => (
+                <option value="">
+                  {subDepartment
+                    ? "Select Module"
+                    : "Pehle Sub Department select karein"}
+                </option>
+                {moduleOptions.map((m) => (
                   <option key={m.value} value={m.value}>
                     {m.label}
                   </option>

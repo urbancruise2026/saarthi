@@ -1,9 +1,11 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import axiosInstance from "@/utils/axiosInstance";
-
-// axiosInstance.baseURL = ".../api/v1" hona chahiye
-const QUESTIONS_URL = "/training-map-query/questions";
-const ANSWERS_URL = "/training-map-query";
+import {
+  fetchModuleQuestions,
+  addModuleQuestions,
+  submitMapAnswersApi,
+  fetchMyMapAnswersApi,
+  fetchAllMapAnswersApi,
+} from "./trainingMapQueryApi";
 
 /* ============================ Types ============================ */
 export type MapModuleKey = "google_map_1" | "google_map_2";
@@ -24,7 +26,7 @@ export interface SaveQuestionsPayload extends ModuleQuestionParams {
 }
 
 export interface MapAnswerEntry {
-  questionId?: number | null;
+  questionId?: number | string | null;
   question: string;
   answer: string;
 }
@@ -32,8 +34,12 @@ export interface MapAnswerEntry {
 export interface SubmitAnswersPayload {
   department: string;
   subDepartment: string;
-  moduleKey: MapModuleKey;
-  answers: MapAnswerEntry[];
+  moduleKey: string;
+  answers: {
+    questionId: number | string | null;
+    question: string;
+    answer: string;
+  }[];
 }
 
 export interface SavedMapAnswer {
@@ -106,11 +112,7 @@ export const getModuleQuestions = createAsyncThunk<
   { rejectValue: string }
 >("trainingMapQuery/fetchQuestions", async (params, { rejectWithValue }) => {
   try {
-    const res = await axiosInstance.get(QUESTIONS_URL, { params });
-    if (!res.data.success) {
-      throw new Error(res.data.message || "Failed to fetch questions");
-    }
-    return res.data.data ?? [];
+    return await fetchModuleQuestions(params);
   } catch (err: any) {
     return rejectWithValue(getErrorMessage(err, "Failed to fetch questions"));
   }
@@ -122,35 +124,35 @@ export const saveModuleQuestions = createAsyncThunk<
   { rejectValue: string }
 >("trainingMapQuery/saveQuestions", async (payload, { rejectWithValue }) => {
   try {
-    const res = await axiosInstance.post(QUESTIONS_URL, payload);
-    if (!res.data.success) {
-      throw new Error(res.data.message || "Failed to save questions");
-    }
-    return res.data.data ?? { count: payload.questions.length };
+    return await addModuleQuestions(payload);
   } catch (err: any) {
     return rejectWithValue(getErrorMessage(err, "Failed to save questions"));
   }
 });
 
 /* ======================== ANSWERS thunks ======================== */
-export const submitMapAnswers = createAsyncThunk<
+// Employee ke answers submit (GoogleMapQuestionsModal yahi use karta hai)
+export const submitModuleAnswers = createAsyncThunk<
   { count: number; batchId?: string },
   SubmitAnswersPayload,
   { rejectValue: string }
->("trainingMapQuery/submitAnswers", async (payload, { rejectWithValue }) => {
-  try {
-    const res = await axiosInstance.post(`${ANSWERS_URL}/submit`, payload);
-    if (!res.data.success) {
-      throw new Error(res.data.message || "Failed to save answers");
+>(
+  "trainingMapQuery/submitModuleAnswers",
+  async (payload, { rejectWithValue }) => {
+    try {
+      const res = await submitMapAnswersApi(payload);
+      return {
+        count: res.count ?? payload.answers.length,
+        batchId: res.batchId,
+      };
+    } catch (err: any) {
+      return rejectWithValue(getErrorMessage(err, "Submit fail ho gaya."));
     }
-    return {
-      count: res.data.count ?? payload.answers.length,
-      batchId: res.data.batchId,
-    };
-  } catch (err: any) {
-    return rejectWithValue(getErrorMessage(err, "Failed to save answers"));
-  }
-});
+  },
+);
+
+// Purane naam se bhi import chale to kaam kare
+export const submitMapAnswers = submitModuleAnswers;
 
 export const getMyMapAnswers = createAsyncThunk<
   SavedMapAnswer[],
@@ -158,11 +160,7 @@ export const getMyMapAnswers = createAsyncThunk<
   { rejectValue: string }
 >("trainingMapQuery/fetchMyAnswers", async (params, { rejectWithValue }) => {
   try {
-    const res = await axiosInstance.get(`${ANSWERS_URL}/my`, { params });
-    if (!res.data.success) {
-      throw new Error(res.data.message || "Failed to fetch answers");
-    }
-    return res.data.data ?? [];
+    return await fetchMyMapAnswersApi(params);
   } catch (err: any) {
     return rejectWithValue(getErrorMessage(err, "Failed to fetch answers"));
   }
@@ -174,11 +172,7 @@ export const getAllMapAnswers = createAsyncThunk<
   { rejectValue: string }
 >("trainingMapQuery/fetchAllAnswers", async (params, { rejectWithValue }) => {
   try {
-    const res = await axiosInstance.get(`${ANSWERS_URL}/all`, { params });
-    if (!res.data.success) {
-      throw new Error(res.data.message || "Failed to fetch answers");
-    }
-    return res.data.data ?? [];
+    return await fetchAllMapAnswersApi(params);
   } catch (err: any) {
     return rejectWithValue(getErrorMessage(err, "Failed to fetch answers"));
   }
@@ -238,15 +232,15 @@ const trainingMapQuerySlice = createSlice({
       })
 
       // answers: submit
-      .addCase(submitMapAnswers.pending, (state) => {
+      .addCase(submitModuleAnswers.pending, (state) => {
         state.savingAnswers = true;
         state.saveAnswersError = null;
       })
-      .addCase(submitMapAnswers.fulfilled, (state, action) => {
+      .addCase(submitModuleAnswers.fulfilled, (state, action) => {
         state.savingAnswers = false;
         state.savedCount = action.payload?.count ?? 0;
       })
-      .addCase(submitMapAnswers.rejected, (state, action) => {
+      .addCase(submitModuleAnswers.rejected, (state, action) => {
         state.savingAnswers = false;
         state.saveAnswersError = action.payload ?? "Something went wrong";
       })

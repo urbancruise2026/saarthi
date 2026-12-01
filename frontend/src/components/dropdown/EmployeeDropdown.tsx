@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ChevronDown, UserPlus, Link2 } from "lucide-react";
+import { ChevronDown, UserPlus, Link2, Search, UserCheck } from "lucide-react";
+
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,13 +25,15 @@ function EmployeeDropdown({ generateLink }: Props) {
   if (
     path !== "/approvals" &&
     path !== "/employees" &&
-    path !== "/add-employee"
-  )
+    path !== "/add-employee" &&
+    path !== "/active-employees"
+  ) {
     return null;
+  }
 
   return (
     <div className="flex items-center gap-5">
-      {/* First Dropdown */}
+      {/* First Dropdown - New Employee */}
       <DropdownMenu onOpenChange={setFirstOpen}>
         <DropdownMenuTrigger asChild>
           <button
@@ -49,7 +52,9 @@ function EmployeeDropdown({ generateLink }: Props) {
             >
               <UserPlus size={16} />
             </div>
+
             <span>New Employee</span>
+
             <ChevronDown
               size={14}
               className={`transition-transform duration-200 ml-1 ${
@@ -71,6 +76,7 @@ function EmployeeDropdown({ generateLink }: Props) {
               <div className="p-1.5 rounded-md bg-purple-100 text-purple-600 group-hover:bg-purple-200 transition-colors">
                 <UserPlus size={14} />
               </div>
+
               <div className="flex flex-col">
                 <span className="text-sm font-medium">Add Employee</span>
                 <span className="text-xs text-gray-500">
@@ -90,6 +96,7 @@ function EmployeeDropdown({ generateLink }: Props) {
               <div className="p-1.5 rounded-md bg-purple-100 text-purple-600 group-hover:bg-purple-200 transition-colors">
                 <Link2 size={14} />
               </div>
+
               <div className="flex flex-col">
                 <span className="text-sm font-medium">Add via Link</span>
                 <span className="text-xs text-gray-500">
@@ -101,7 +108,7 @@ function EmployeeDropdown({ generateLink }: Props) {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Second Dropdown */}
+      {/* Second Dropdown - Existing Employee */}
       <DropdownMenu onOpenChange={setSecondOpen}>
         <DropdownMenuTrigger asChild>
           <button
@@ -113,14 +120,10 @@ function EmployeeDropdown({ generateLink }: Props) {
                 : "bg-white text-purple-600 border-2 border-purple-200 hover:border-purple-300 hover:bg-purple-50"
             }`}
           >
-            <div
-              className={`transition-transform duration-200 ${
-                secondOpen ? "rotate-90" : ""
-              }`}
-            >
-              <UserPlus size={16} />
-            </div>
+            <UserPlus size={16} />
+
             <span>Existing Employee</span>
+
             <ChevronDown
               size={14}
               className={`transition-transform duration-200 ml-1 ${
@@ -134,11 +137,44 @@ function EmployeeDropdown({ generateLink }: Props) {
           className="w-64 p-1 bg-white/95 backdrop-blur-sm border border-gray-100 shadow-lg rounded-xl"
           align="start"
         >
+          {/* Employee Search */}
           <DropdownMenuItem
             onClick={() => navigate("/employees")}
             className="cursor-pointer rounded-lg py-2.5 hover:bg-purple-50 hover:text-purple-600 focus:bg-purple-50 focus:text-purple-600 group"
           >
-            Employee Search
+            <div className="flex items-center gap-3">
+              <div className="p-1.5 rounded-md bg-purple-100 text-purple-600 group-hover:bg-purple-200 transition-colors">
+                <Search size={14} />
+              </div>
+
+              <div className="flex flex-col">
+                <span className="text-sm font-medium">Employee Search</span>
+                <span className="text-xs text-gray-500">
+                  Search existing employees
+                </span>
+              </div>
+            </div>
+          </DropdownMenuItem>
+
+          <DropdownMenuSeparator className="my-1 bg-gray-100" />
+
+          {/* Active Employee */}
+          <DropdownMenuItem
+            onClick={() => navigate("/active-employees")}
+            className="cursor-pointer rounded-lg py-2.5 hover:bg-green-50 hover:text-green-700 focus:bg-green-50 focus:text-green-700 group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-1.5 rounded-md bg-green-100 text-green-600 group-hover:bg-green-200 transition-colors">
+                <UserCheck size={14} />
+              </div>
+
+              <div className="flex flex-col">
+                <span className="text-sm font-medium">Active Employee</span>
+                <span className="text-xs text-gray-500">
+                  View all active employees
+                </span>
+              </div>
+            </div>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

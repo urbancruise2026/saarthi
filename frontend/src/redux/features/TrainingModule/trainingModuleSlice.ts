@@ -96,7 +96,7 @@ export const removeTrainingModule = createAsyncThunk<
 
 export const fetchStartDate = createAsyncThunk<
   string | null,
-  { department: string; subDepartment: string },
+  { department: string; subDepartment: string; batchId?: string },
   { rejectValue: string }
 >("trainingModule/fetchStartDate", async (params, { rejectWithValue }) => {
   try {
@@ -110,7 +110,12 @@ export const fetchStartDate = createAsyncThunk<
 
 export const updateStartDate = createAsyncThunk<
   string,
-  { department: string; subDepartment: string; startDate: string },
+  {
+    department: string;
+    subDepartment: string;
+    batchId: string;
+    startDate: string;
+  },
   { rejectValue: string }
 >("trainingModule/updateStartDate", async (payload, { rejectWithValue }) => {
   try {
