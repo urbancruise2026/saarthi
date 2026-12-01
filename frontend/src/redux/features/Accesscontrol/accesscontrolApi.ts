@@ -43,6 +43,28 @@ export interface IAccessControl {
   updated_at?: string;
 }
 
+export interface IHierarchyCity {
+  id: number;
+  city_name: string;
+}
+
+export interface IHierarchyZone {
+  id: number;
+  zone_name: string;
+  cities: IHierarchyCity[];
+}
+
+export interface IHierarchyRegion {
+  id: number;
+  region_name: string;
+  zones: IHierarchyZone[];
+}
+
+export interface IHierarchyCountry {
+  id: number;
+  country_name: string;
+  regions: IHierarchyRegion[];
+}
 // ==============================
 // Helper: frontend -> backend
 // ==============================
@@ -164,6 +186,28 @@ export const deleteAccessControl = async (id: number): Promise<boolean> => {
   } catch (error) {
     const err = error as AxiosError<ApiResponse<null>>;
     console.error("Delete Error:", err.response?.data?.message || err.message);
+    throw err;
+  }
+};
+
+export const getHierarchy = async (
+  countryId?: number,
+): Promise<IHierarchyCountry[]> => {
+  try {
+    const response = await axiosInstance.get<ApiResponse<IHierarchyCountry[]>>(
+      `/access-control/hierarchy`,
+      { params: countryId ? { countryId } : {} },
+    );
+    if (response.data.success && response.data.data) {
+      return response.data.data;
+    }
+    return [];
+  } catch (error) {
+    const err = error as AxiosError<ApiResponse<null>>;
+    console.error(
+      "GetHierarchy Error:",
+      err.response?.data?.message || err.message,
+    );
     throw err;
   }
 };

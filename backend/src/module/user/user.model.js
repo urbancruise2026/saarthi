@@ -1158,3 +1158,105 @@ export const getEmployeeList = async (branchId = null) => {
 
   return rows;
 };
+
+export const getActiveEmployeesGrouped = async (branchId = null) => {
+  const params = [];
+  let branchFilter = "";
+
+  if (branchId) {
+    branchFilter = "AND u.branchOffice_id = ?";
+    params.push(branchId);
+  }
+
+  const [rows] = await pool.query(
+    `
+    SELECT
+      u.id,
+      u.employeeId,
+      TRIM(CONCAT_WS(' ', u.firstName, u.lastName)) AS full_name,
+      u.department_id,
+      d.department_name,
+      u.subDepartment_id,
+      sd.subDepartment_name,
+      r.role_name,
+      u.branchOffice_id,
+      b.branch_name
+    FROM uc_staff_profile u
+    LEFT JOIN departments    d  ON d.id  = u.department_id
+    LEFT JOIN sub_department sd ON sd.id = u.subDepartment_id
+    LEFT JOIN roles          r  ON r.id  = u.role_id
+    LEFT JOIN branches       b  ON b.id  = u.branchOffice_id
+    WHERE LOWER(TRIM(u.employeeStatus)) = 'active'
+    ${branchFilter}
+    ORDER BY d.department_name, sd.subDepartment_name, u.firstName
+    `,
+    params,
+  );
+
+  const departments = new Map();
+
+  for (const row of rows) {
+    const deptKey = row.department_id ?? 0;
+    if (!departments.has(deptKey)) {
+      departments.set(deptKey, {
+        department_id: row.department_id,
+        department_name: row.department_name || "No Department",
+        subDepartments: new Map(),
+      });
+    }
+    const dept = departments.get(deptKey);
+
+    const subKey = row.subDepartment_id ?? 0;
+    if (!dept.subDepartments.has(subKey)) {
+      dept.subDepartments.set(subKey, {
+        subDepartment_id: row.subDepartment_id,
+        subDepartment_name: row.subDepartment_name || "No Sub Department",
+        employees: [],
+      });
+    }
+
+    dept.subDepartments.get(subKey).employees.push({
+      id: row.id,
+      employeeId: row.employeeId,
+      full_name: row.full_name,
+      role_name: row.role_name,
+      branchOffice_id: row.branchOffice_id,
+      branch_name: row.branch_name,
+    });
+  }
+
+  return [...departments.values()].map((d) => ({
+    ...d,
+    subDepartments: [...d.subDepartments.values()],
+  }));
+};
+
+export const getActiveEmployeeCountByOffice = async () => {
+  const [rows] = await pool.query(`
+    SELECT
+      b.id AS branch_id,
+      b.branch_name,
+      COUNT(u.id) AS total
+    FROM branches b
+    LEFT JOIN uc_staff_profile u
+      ON u.branchOffice_id = b.id
+      AND LOWER(TRIM(u.employeeStatus)) = 'active'
+    GROUP BY b.id, b.branch_name
+    ORDER BY b.branch_name
+  `);
+
+  const [countRows] = await pool.query(`
+    SELECT COUNT(*) AS total
+    FROM uc_staff_profile
+    WHERE LOWER(TRIM(employeeStatus)) = 'active'
+  `);
+
+  return {
+    total: Number(countRows[0].total),
+    offices: rows.map((r) => ({
+      branch_id: r.branch_id,
+      branch_name: r.branch_name,
+      total: Number(r.total),
+    })),
+  };
+};

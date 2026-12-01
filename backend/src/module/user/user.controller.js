@@ -22,6 +22,8 @@ import {
   getHREmployees,
   getAllEmployeesWithShift,
   getEmployeeList,
+  getActiveEmployeesGrouped,
+  getActiveEmployeeCountByOffice,
 } from "./user.model.js";
 
 import {
@@ -227,23 +229,46 @@ const loginUser = asyncHandler(async (req, res) => {
   const client = clientInfo(req);
   const user = await findUserByUserName(username);
   if (!user) {
-    await logLoginEvent({ username, eventType: "login_failed", failureReason: "user_not_found", ...client });
+    await logLoginEvent({
+      username,
+      eventType: "login_failed",
+      failureReason: "user_not_found",
+      ...client,
+    });
     throw new ApiError(404, "User does not exist");
   }
   if (Number(user.is_active) !== 1) {
-    await logLoginEvent({ staffId: user.id, username, eventType: "login_failed", failureReason: "inactive", ...client });
+    await logLoginEvent({
+      staffId: user.id,
+      username,
+      eventType: "login_failed",
+      failureReason: "inactive",
+      ...client,
+    });
     throw new ApiError(403, "Your account is inactive. Please contact admin.");
   }
 
   const validPassword = await isPasswordCorrect(password, user.password);
   if (!validPassword) {
-    await logLoginEvent({ staffId: user.id, username, eventType: "login_failed", failureReason: "invalid_password", ...client });
+    await logLoginEvent({
+      staffId: user.id,
+      username,
+      eventType: "login_failed",
+      failureReason: "invalid_password",
+      ...client,
+    });
     throw new ApiError(401, "Invalid credentials");
   }
 
   const { accessToken, refreshToken } = generateTokens(user.id);
   const sessionId = await saveRefreshToken(user.id, refreshToken, client);
-  await logLoginEvent({ staffId: user.id, sessionId, username, eventType: "login_success", ...client });
+  await logLoginEvent({
+    staffId: user.id,
+    sessionId,
+    username,
+    eventType: "login_success",
+    ...client,
+  });
 
   const cookieOptions = {
     httpOnly: true,
@@ -607,6 +632,28 @@ export const getEmployees = asyncHandler(async (req, res) => {
       new ApiResponse(200, employees, "Employee list fetched successfully"),
     );
 });
+
+const getActiveEmployeesGroupedController = asyncHandler(async (req, res) => {
+  const { branchId } = req.query;
+  const data = await getActiveEmployeesGrouped(
+    branchId ? Number(branchId) : null,
+  );
+
+  return res
+    .status(200)
+    .json(new ApiResponse(200, data, "Active employees fetched successfully"));
+});
+
+const getActiveEmployeeCountByOfficeController = asyncHandler(
+  async (req, res) => {
+    const data = await getActiveEmployeeCountByOffice();
+
+    return res
+      .status(200)
+      .json(new ApiResponse(200, data, "Office wise count fetched"));
+  },
+);
+
 export {
   registerUser,
   loginUser,
@@ -624,4 +671,6 @@ export {
   getAllReportingManagerWithDepartment,
   getHREmployeesController,
   getAllEmployeesWithShiftController,
+  getActiveEmployeesGroupedController,
+  getActiveEmployeeCountByOfficeController,
 };

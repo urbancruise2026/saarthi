@@ -49,6 +49,8 @@ import OfferLetter from "./pages/Document/OfferLetter";
 import Leave from "./pages/Leave";
 import Attendance from "./pages/Attendance";
 import AttendanceCalendar from "./pages/Calendar";
+import TrainingManager from "./pages/TrainingModule";
+import ActiveEmployee from "./pages/ActiveEmployee";
 
 const queryClient = new QueryClient();
 
@@ -144,6 +146,10 @@ const App = () => (
                     <Route path="/employees" element={<Employees />} />
                     <Route path="/add-employee" element={<AddEmployee />} />
                     <Route
+                      path="/active-employees"
+                      element={<ActiveEmployee />}
+                    />
+                    <Route
                       path="/onboardingVerify"
                       element={<OnboardingVerifyTable />}
                     />
@@ -181,6 +187,16 @@ const App = () => (
                   <Route element={<RouteGuard allowedPath="/access" />}>
                     <Route path="/access" element={<EmployeeManager />} />
                     <Route path="/trainig" element={<Training />} />
+                  </Route>
+
+                  {/* ── Access / Training — guarded ── */}
+                  <Route
+                    element={<RouteGuard allowedPath="/training-videos" />}
+                  >
+                    <Route
+                      path="/training-videos"
+                      element={<TrainingManager />}
+                    />
                   </Route>
 
                   {/* ── Assets — guarded ── */}
