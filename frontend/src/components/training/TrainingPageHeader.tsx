@@ -5,6 +5,7 @@ import {
   GraduationCap,
   HelpCircle,
   Plus,
+  UserPlus,
   Users,
 } from "lucide-react";
 import type { Department, SubDepartment } from "./types";
@@ -17,9 +18,11 @@ type Props = {
   onAdd: () => void;
   onAddDate?: () => void;
   onAddMapQuery?: () => void;
+  onAddBatchEmployee?: () => void;
   showAdd?: boolean;
   showAddDate?: boolean;
   showAddMapQuery?: boolean;
+  showAddBatchEmployee?: boolean;
   showTrack?: boolean;
   onTrack?: () => void;
 };
@@ -32,14 +35,16 @@ export default function TrainingPageHeader({
   onAdd,
   onAddDate,
   onAddMapQuery,
+  onAddBatchEmployee,
   showAdd = false,
   showAddDate = false,
   showAddMapQuery = false,
+  showAddBatchEmployee = false,
   showTrack = false,
   onTrack,
 }: Props) {
   return (
-    <div className="flex flex-col justify-between gap-4 rounded-2xl bg-gradient-to-r from-sky-50 via-blue-50 to-sky-100 p-5 lg:flex-row lg:items-center">
+    <div className="flex flex-col justify-between gap-2 rounded-2xl bg-gradient-to-r from-sky-50 via-blue-50 to-sky-100 p-5 lg:flex-row lg:items-center">
       <div className="flex items-center gap-5">
         <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-sky-200">
           <GraduationCap size={40} className="text-blue-800" />
@@ -57,7 +62,7 @@ export default function TrainingPageHeader({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-2">
         {/* DEPARTMENT */}
         <div className="rounded-xl bg-white p-3 shadow-sm">
           <label className="mb-1.5 flex items-center gap-2 text-sm font-bold text-slate-800">
@@ -109,6 +114,18 @@ export default function TrainingPageHeader({
             />
           </div>
         </div>
+
+        {/* ADD BATCH EMPLOYEE */}
+        {showAddBatchEmployee && (
+          <button
+            type="button"
+            onClick={onAddBatchEmployee}
+            className="flex h-[74px] items-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700"
+          >
+            <UserPlus size={18} />
+            Add Batch Employee
+          </button>
+        )}
 
         {/* ADD TRAINING DATE */}
         {showAddDate && (

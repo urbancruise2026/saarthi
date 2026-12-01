@@ -18,7 +18,6 @@ export const TRAINING_MODULE_COLUMNS = {
   CREATED_AT: "created_at",
 };
 
-// Frontend ko camelCase chahiye (public_id yahan nahi bhejte)
 const PUBLIC_FIELDS = `
   id,
   uuid,
@@ -33,7 +32,6 @@ const PUBLIC_FIELDS = `
   created_at AS createdAt
 `;
 
-// ✅ Create Training Module
 export const createTrainingModule = async ({
   department,
   subDepartment,
@@ -70,7 +68,6 @@ export const createTrainingModule = async ({
   return result.insertId;
 };
 
-// ✅ Get by ID (public_id + file_type ke saath - delete ke liye)
 export const findTrainingModuleById = async (id) => {
   const [rows] = await pool.execute(
     `SELECT * FROM ${TRAINING_MODULE_TABLE} WHERE ${TRAINING_MODULE_COLUMNS.ID} = ?`,
@@ -79,7 +76,6 @@ export const findTrainingModuleById = async (id) => {
   return rows[0] || null;
 };
 
-// ✅ Get by ID (response format)
 export const getTrainingModuleById = async (id) => {
   const [rows] = await pool.execute(
     `SELECT ${PUBLIC_FIELDS} FROM ${TRAINING_MODULE_TABLE} WHERE ${TRAINING_MODULE_COLUMNS.ID} = ?`,
@@ -88,7 +84,6 @@ export const getTrainingModuleById = async (id) => {
   return rows[0] || null;
 };
 
-// ✅ Get All (optional filter: department, subDepartment, category, moduleKey, fileType)
 export const getAllTrainingModules = async ({
   department,
   subDepartment,
@@ -134,7 +129,6 @@ export const getAllTrainingModules = async ({
   return rows;
 };
 
-// ✅ Delete
 export const deleteTrainingModuleById = async (id) => {
   const [result] = await pool.execute(
     `DELETE FROM ${TRAINING_MODULE_TABLE} WHERE ${TRAINING_MODULE_COLUMNS.ID} = ?`,
@@ -143,22 +137,43 @@ export const deleteTrainingModuleById = async (id) => {
   return result.affectedRows > 0;
 };
 
+// ---------- Start Date (per batch) ----------
 
-export const getStartDate = async (department, subDepartment) => {
+export const getBatchForStartDate = async (
+  department,
+  subDepartment,
+  batchId,
+) => {
+  const [rows] = await pool.execute(
+    `SELECT batch_id AS batchId, batch_name AS batchName
+     FROM training_uc_batches
+     WHERE batch_id = ? AND department = ? AND sub_department = ?`,
+    [batchId, department, subDepartment],
+  );
+  return rows[0] || null;
+};
+
+export const getStartDate = async (department, subDepartment, batchId) => {
   const [rows] = await pool.execute(
     `SELECT DATE_FORMAT(start_date, '%Y-%m-%d') AS startDate
      FROM training_start_dates
-     WHERE department = ? AND sub_department = ?`,
-    [department, subDepartment],
+     WHERE department = ? AND sub_department = ? AND batch_id = ?`,
+    [department, subDepartment, batchId],
   );
   return rows[0]?.startDate || null;
 };
 
-export const saveStartDate = async (department, subDepartment, startDate) => {
+// EXACTLY 4 arguments: (department, subDepartment, batchId, startDate)
+export const saveStartDate = async (
+  department,
+  subDepartment,
+  batchId,
+  startDate,
+) => {
   await pool.execute(
-    `INSERT INTO training_start_dates (department, sub_department, start_date)
-     VALUES (?, ?, ?)
+    `INSERT INTO training_start_dates (department, sub_department, batch_id, start_date)
+     VALUES (?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE start_date = VALUES(start_date)`,
-    [department, subDepartment, startDate],
+    [department, subDepartment, batchId, startDate],
   );
 };

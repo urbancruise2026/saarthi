@@ -1,15 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Building2,
   CalendarDays,
   Clock,
   FileText,
   Headphones,
+  Info,
   Keyboard,
+  Layers,
   MessageSquareText,
   PlayCircle,
   Users,
   MapPin,
+  X,
 } from "lucide-react";
 import type { TrainingCategory } from "../../redux/features/TrainingModule/traininModuleApi";
 import { SUB_DEPARTMENT_LABEL, type ModuleKey } from "./constants";
@@ -29,6 +33,8 @@ import {
 } from "./TableParts";
 
 import GoogleMapQuestionsModal from "./GoogleMap/GoogleMapQuestionsModal";
+import TypingTestModal from "./TypingTest/TypingTestModal";
+import { useAppSelector } from "@/hooks/useRedux";
 
 type Props = {
   subDepartment: "presales" | "telesales";
@@ -38,6 +44,8 @@ type Props = {
   onOpenLead: (category: TrainingCategory, moduleKey: ModuleKey) => void;
 };
 
+const GOOGLE_MAP_VIDEO_URL =
+  "https://www.youtube.com/embed/02m6FLqfxd4?si=kLMN2dALRM3iHNLi";
 const thClass =
   "sticky top-0 z-20 bg-blue-900 px-3 py-1 text-base font-extrabold";
 
@@ -74,8 +82,30 @@ export default function TrainingTablePreSales({
   onOpenReview,
   onOpenLead,
 }: Props) {
+  // store me reducer key "trainingBatch" hai. Parent ne fetchMyBatch dispatch kiya hai, yahan sirf read karo
+  const batchState = useAppSelector((s) => s.trainingBatch);
+  const myBatch = batchState?.myBatch ?? null;
+  const loadingMyBatch = batchState?.loadingMyBatch ?? false;
+
+  const joineeNames = loadingMyBatch
+    ? "Loading..."
+    : Array.isArray(myBatch?.employees) && myBatch.employees.length > 0
+      ? myBatch.employees.map((e) => e.name).join(", ")
+      : "-";
+
+  // Batch ID + Batch Name  ->  "UC-Batch-01 (Batch Name)"
+  const batchLabel = loadingMyBatch
+    ? "Loading..."
+    : myBatch
+      ? `${myBatch.batchId}${myBatch.batchName ? ` (${myBatch.batchName})` : ""}`
+      : "-";
+
+  // Date ab batch se aayegi; batch me na ho to parent wali prop fallback
+  const effectiveStartDate = myBatch?.startDate ?? startDate;
+
   // kis day ke liye query modal khula hai (null = band)
   const [queryDay, setQueryDay] = useState<number | null>(null);
+  const [videoOpen, setVideoOpen] = useState(false);
 
   // kis day ke answers popup me dikhane hain (null = band)
   const [answerDay, setAnswerDay] = useState<number | null>(null);
@@ -85,6 +115,19 @@ export default function TrainingTablePreSales({
   const [mapModule, setMapModule] = useState<
     "google_map_1" | "google_map_2" | null
   >(null);
+
+  // Typing Info button ka popup -> 1 Minute Typing Test (null = band)
+  const [typingInfoDay, setTypingInfoDay] = useState<number | null>(null);
+
+  // Esc se sirf video popup band karo (typing test modal apna Esc khud handle karta hai)
+  useEffect(() => {
+    if (!videoOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setVideoOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [videoOpen]);
 
   const videoBtn = (key: ModuleKey) => (
     <LeadFileButton
@@ -119,6 +162,19 @@ export default function TrainingTablePreSales({
     </button>
   );
 
+  // Typing Info button -> 1 Minute Typing Test modal kholta hai
+  const typingInfoBtn = (day: number) => (
+    <button
+      type="button"
+      title="Typing Info"
+      aria-label="Typing Info"
+      onClick={() => setTypingInfoDay(day)}
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-blue-800 shadow-sm ring-1 ring-blue-300 transition hover:bg-blue-50"
+    >
+      <Info size={16} />
+    </button>
+  );
+
   const mapBtn = (key: "google_map_1" | "google_map_2") => (
     <button
       type="button"
@@ -130,10 +186,11 @@ export default function TrainingTablePreSales({
       <MapPin size={16} />
     </button>
   );
+
   const dayCell = (day: number) => (
     <DayNumberCell
       day={day}
-      date={getDayDate(startDate, day)}
+      date={getDayDate(effectiveStartDate, day)}
       review={reviews[day]}
       onOpen={onOpenReview}
       onQuery={(d) => setQueryDay(d)}
@@ -178,8 +235,12 @@ export default function TrainingTablePreSales({
 
         <div className="flex flex-1 flex-wrap items-center justify-evenly gap-x-5 gap-y-1 text-md font-bold">
           <span className="flex items-center gap-1.5">
+            <Layers size={16} />
+            BATCH: {batchLabel}
+          </span>
+          <span className="flex items-center gap-1.5">
             <Users size={16} />
-            JOINEE: Vidya
+            JOINEE: {joineeNames}
           </span>
           <span className="flex items-center gap-1.5">
             <Users size={16} />
@@ -192,7 +253,7 @@ export default function TrainingTablePreSales({
         </div>
       </div>
 
-      {/* SCROLL BOX  👈 custom-scroll class yahan add ki hai */}
+      {/* SCROLL BOX */}
       <div className="custom-scroll min-h-0 flex-1 overflow-auto">
         <table className="w-full min-w-[1100px] border-separate border-spacing-0">
           <thead>
@@ -302,12 +363,20 @@ export default function TrainingTablePreSales({
                     Typing Tutor
                   </span>
                   {typingBtn(2)}
+                  {typingInfoBtn(2)}
                 </Pill>
 
                 <Pill tone="green" className="h-full m-2 gap-3">
                   <div className="text-center text-base font-extrabold leading-7 text-slate-800">
                     Google Maps
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setVideoOpen(true)}
+                    className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white shadow hover:bg-red-700 active:scale-95 transition"
+                  >
+                    ▶
+                  </button>
                   {mapBtn("google_map_1")}
                 </Pill>
               </Cell>
@@ -406,12 +475,20 @@ export default function TrainingTablePreSales({
                     Typing Tutor
                   </span>
                   {typingBtn(5)}
+                  {typingInfoBtn(5)}
                 </Pill>
 
                 <Pill tone="green" className="h-full m-2 gap-3">
                   <div className="text-center text-base font-extrabold leading-7 text-slate-800">
                     Google Maps
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setVideoOpen(true)}
+                    className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white shadow hover:bg-red-700 active:scale-95 transition"
+                  >
+                    ▶
+                  </button>
                   {mapBtn("google_map_2")}
                 </Pill>
               </Cell>
@@ -555,7 +632,7 @@ export default function TrainingTablePreSales({
 
             {/* DAY 9 */}
             <tr>
-              <PlainDayCell day={9} date={getDayDate(startDate, 9)} />
+              <PlainDayCell day={9} date={getDayDate(effectiveStartDate, 9)} />
               <Cell>
                 <TrainerBadge name="RENU" />
                 <Pill tone="red" className="flex-col">
@@ -583,7 +660,10 @@ export default function TrainingTablePreSales({
 
             {/* DAY 15 */}
             <tr>
-              <PlainDayCell day={15} date={getDayDate(startDate, 15)} />
+              <PlainDayCell
+                day={15}
+                date={getDayDate(effectiveStartDate, 15)}
+              />
               <Cell>
                 <Pill tone="red" className="flex-col">
                   <span className="text-lg font-extrabold">
@@ -596,7 +676,10 @@ export default function TrainingTablePreSales({
 
             {/* DAY 21 */}
             <tr>
-              <PlainDayCell day={21} date={getDayDate(startDate, 21)} />
+              <PlainDayCell
+                day={21}
+                date={getDayDate(effectiveStartDate, 21)}
+              />
               <Cell>
                 <Pill tone="red" className="flex-col">
                   <span className="text-lg font-extrabold">Success Tips</span>
@@ -662,6 +745,46 @@ export default function TrainingTablePreSales({
           Urban Cruise | Training Manager
         </span>
       </div>
+
+      {/* GOOGLE MAPS VIDEO MODAL (portal: overflow-hidden se clip nahi hoga) */}
+      {videoOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4"
+            onClick={() => setVideoOpen(false)}
+          >
+            <div
+              className="relative w-full max-w-4xl overflow-hidden rounded-xl bg-black shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                aria-label="Close video"
+                onClick={() => setVideoOpen(false)}
+                className="absolute right-2 top-2 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-slate-900 hover:bg-white"
+              >
+                <X size={18} />
+              </button>
+              <div className="aspect-video w-full">
+                <iframe
+                  className="h-full w-full"
+                  src={`${GOOGLE_MAP_VIDEO_URL}?autoplay=1&rel=0`}
+                  title="Google Maps Training Video"
+                  allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                  allowFullScreen
+                />
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* TYPING TEST MODAL (Typing Info button ka popup) */}
+      <TypingTestModal
+        open={typingInfoDay !== null}
+        onClose={() => setTypingInfoDay(null)}
+        day={typingInfoDay}
+      />
 
       {/* QUERY MODAL: ek hi baar, root me */}
       <QueryModal

@@ -315,3 +315,48 @@ export const deleteAccessControl = async (ac_id) => {
   await pool.query(`DELETE FROM access_control WHERE id = ?`, [ac_id]);
   return true;
 };
+
+export const getFullHierarchy = async () => {
+  const [rows] = await pool.query(`
+    SELECT
+      r.id  AS region_id, r.region_name,
+      z.id  AS zone_id,   z.zone_name,
+      ci.id AS city_id,   ci.city_name
+    FROM regions r
+    LEFT JOIN zones z ON z.region_id = r.id
+    LEFT JOIN city ci ON ci.zone_id = z.id
+    ORDER BY r.region_name, z.zone_name, ci.city_name
+  `);
+
+  const regions = new Map();
+
+  for (const row of rows) {
+    if (!regions.has(row.region_id)) {
+      regions.set(row.region_id, {
+        id: row.region_id,
+        region_name: row.region_name,
+        zones: new Map(),
+      });
+    }
+    const region = regions.get(row.region_id);
+
+    if (!row.zone_id) continue;
+    if (!region.zones.has(row.zone_id)) {
+      region.zones.set(row.zone_id, {
+        id: row.zone_id,
+        zone_name: row.zone_name,
+        cities: [],
+      });
+    }
+    const zone = region.zones.get(row.zone_id);
+
+    if (row.city_id) {
+      zone.cities.push({ id: row.city_id, city_name: row.city_name });
+    }
+  }
+
+  return [...regions.values()].map((r) => ({
+    ...r,
+    zones: [...r.zones.values()],
+  }));
+};

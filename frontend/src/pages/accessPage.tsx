@@ -39,6 +39,7 @@ import {
 } from "@/redux/features/Accesscontrol/accesscontrolSlice";
 import type { EmployeeAssignmentForm } from "@/redux/features/Accesscontrol/accesscontrolApi";
 
+import HierarchyDialog from "../components/Hierarchy/HierarchyDialog"; // apna sahi path lagao
 // ============================
 // Types
 // ============================
@@ -269,6 +270,7 @@ export default function EmployeeManager() {
   const [currentSubDeptName, setCurrentSubDeptName] = useState("");
   const [currentRoleName, setCurrentRoleName] = useState("");
 
+  const [openHierarchyDialog, setOpenHierarchyDialog] = useState(false);
   const availableCountries = useMemo(() => {
     const countryMap = new Map<number, string>();
     employees.forEach((emp: any) => {
@@ -1344,7 +1346,15 @@ export default function EmployeeManager() {
             and city
           </p>
         </div>
-        <Button onClick={openAddDialog}>+ Add Employee Assignment</Button>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            onClick={() => setOpenHierarchyDialog(true)}
+          >
+            View Hierarchy
+          </Button>
+          <Button onClick={openAddDialog}>+ Add Employee Assignment</Button>
+        </div>{" "}
       </div>
 
       {/* Table */}
@@ -1750,6 +1760,10 @@ export default function EmployeeManager() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <HierarchyDialog
+        open={openHierarchyDialog}
+        onOpenChange={setOpenHierarchyDialog}
+      />
     </div>
   );
 }

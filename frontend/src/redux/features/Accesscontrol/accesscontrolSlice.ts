@@ -6,9 +6,13 @@ import {
   getAccessControlByEmployeeId,
   IAccessControl,
   updateAccessControl,
+  getHierarchy,
 } from "./accesscontrolApi";
 
-import type { EmployeeAssignmentForm } from "./accesscontrolApi";
+import type {
+  EmployeeAssignmentForm,
+  IHierarchyCountry,
+} from "./accesscontrolApi";
 
 interface AccessControlState {
   accessControlList: IAccessControl[];
@@ -19,6 +23,8 @@ interface AccessControlState {
   deleteLoading: boolean;
   error: string | null;
   successMessage: string | null;
+  hierarchy: IHierarchyCountry[];
+  hierarchyLoading: boolean;
 }
 
 const initialState: AccessControlState = {
@@ -30,6 +36,8 @@ const initialState: AccessControlState = {
   deleteLoading: false,
   error: null,
   successMessage: null,
+  hierarchy: [],
+  hierarchyLoading: false,
 };
 
 // ==============================
@@ -130,6 +138,22 @@ export const deleteAccessControlThunk = createAsyncThunk<
       error?.response?.data?.message ||
         error?.message ||
         "Failed to delete access control",
+    );
+  }
+});
+
+export const fetchHierarchyThunk = createAsyncThunk<
+  IHierarchyCountry[],
+  number | undefined,
+  { rejectValue: string }
+>("accessControl/fetchHierarchy", async (countryId, { rejectWithValue }) => {
+  try {
+    return await getHierarchy(countryId);
+  } catch (error: any) {
+    return rejectWithValue(
+      error?.response?.data?.message ||
+        error?.message ||
+        "Failed to fetch hierarchy",
     );
   }
 });
@@ -267,6 +291,22 @@ const accessControlSlice = createSlice({
       .addCase(deleteAccessControlThunk.rejected, (state, action) => {
         state.deleteLoading = false;
         state.error = action.payload || "Failed to delete access control";
+      })
+      // ── GET HIERARCHY ──────────────────────────────
+      .addCase(fetchHierarchyThunk.pending, (state) => {
+        state.hierarchyLoading = true;
+        state.error = null;
+      })
+      .addCase(
+        fetchHierarchyThunk.fulfilled,
+        (state, action: PayloadAction<IHierarchyCountry[]>) => {
+          state.hierarchyLoading = false;
+          state.hierarchy = action.payload;
+        },
+      )
+      .addCase(fetchHierarchyThunk.rejected, (state, action) => {
+        state.hierarchyLoading = false;
+        state.error = action.payload || "Failed to fetch hierarchy";
       });
   },
 });

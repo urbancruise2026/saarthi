@@ -2,6 +2,8 @@ import { Router } from "express";
 import {
   changePassword,
   changePasswordbyUserName,
+  getActiveEmployeeCountByOfficeController,
+  getActiveEmployeesGroupedController,
   getAllEmployee,
   getAllReportingManagerWithDepartment,
   getCurrentUser,
@@ -41,7 +43,8 @@ router
 router.route("/by-role/:id").get(getUserDetailsByRole);
 router.route("/update/:id").put(updateUserByIdController);
 router.route("/updatestatus/:id").patch(updateEmployeeStatusController);
-
+router.route("/active-grouped").get(getActiveEmployeesGroupedController);
+router.route("/active-count").get(getActiveEmployeeCountByOfficeController);
 // Dynamic routes sabse last
 router.route("/:id").get(getSingaleUser).put(updateUserRoleManagerDepartment);
 

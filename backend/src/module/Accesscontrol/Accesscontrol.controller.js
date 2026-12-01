@@ -4,6 +4,7 @@ import {
   insertAccessControl,
   updateAccessControl,
   deleteAccessControl,
+  getFullHierarchy,
 } from "./Accesscontrol.model.js";
 import { pool } from "../../config/mySqlDB.js";
 
@@ -449,6 +450,22 @@ export const remove = async (req, res) => {
     });
   } catch (error) {
     console.error("remove error:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const getHierarchy = async (req, res) => {
+  try {
+    const { countryId } = req.query;
+
+    const data = await getFullHierarchy();
+    return res.status(200).json({
+      success: true,
+      message: "Hierarchy fetched successfully",
+      data,
+    });
+  } catch (error) {
+    console.error("getHierarchy error:", error);
     return res.status(500).json({ success: false, message: error.message });
   }
 };

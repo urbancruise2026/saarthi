@@ -20,32 +20,76 @@ export type ModuleKey =
   | "sales1"
   | "sales2_basics"
   | "sales2_ratechart"
-  | "joining"
-  | "veh1"
-  | "veh2"
-  | "veh3"
-  | "sales1"
-  | "sales2_basics"
-  | "sales2_ratechart"
   | "ps_overview"
   | "ps_leads"
   | "ps_recorded_calls"
   | "ps_script";
 
-export const MODULE_OPTIONS: { value: ModuleKey; label: string }[] = [
-  { value: "joining", label: "Joining Formalities" },
-  { value: "veh1", label: "Veh. - 1" },
-  { value: "veh2", label: "Veh. - 2" },
-  { value: "veh3", label: "Veh. - 3" },
-  { value: "sales1", label: "Sales - 1" },
-  { value: "sales2_basics", label: "Sales - 2 (Basics)" },
-  { value: "sales2_ratechart", label: "Sales - 2 (Rate Chart)" },
-  // MODULE_OPTIONS me add karein:
-  { value: "ps_overview", label: "Pre-Sales Overview" },
-  { value: "ps_leads", label: "Pre-Sales Leads" },
-  { value: "ps_recorded_calls", label: "Pre-Sales Recorded Calls" },
-  { value: "ps_script", label: "Pre-Sales Script" },
+type SubDeptKey = "presales" | "telesales";
+
+// Har module ke saath likha hai ki wo kis sub-department me dikhna chahiye
+export const MODULE_OPTIONS: {
+  value: ModuleKey;
+  label: string;
+  subDepartments: SubDeptKey[];
+}[] = [
+  // Common (dono)
+  {
+    value: "joining",
+    label: "Joining Formalities",
+    subDepartments: ["presales", "telesales"],
+  },
+  {
+    value: "veh1",
+    label: "Veh. - 1",
+    subDepartments: ["presales", "telesales"],
+  },
+  {
+    value: "veh2",
+    label: "Veh. - 2",
+    subDepartments: ["presales", "telesales"],
+  },
+
+  // Sirf Tele-Sales
+  { value: "veh3", label: "Veh. - 3", subDepartments: ["telesales"] },
+  { value: "sales1", label: "Sales - 1", subDepartments: ["telesales"] },
+  {
+    value: "sales2_basics",
+    label: "Sales - 2 (Basics)",
+    subDepartments: ["telesales"],
+  },
+  {
+    value: "sales2_ratechart",
+    label: "Sales - 2 (Rate Chart)",
+    subDepartments: ["telesales"],
+  },
+
+  // Sirf Pre-Sales
+  {
+    value: "ps_overview",
+    label: "PINAAK Overview",
+    subDepartments: ["presales"],
+  },
+  {
+    value: "ps_leads",
+    label: "Lead Management System",
+    subDepartments: ["presales"],
+  },
+  {
+    value: "ps_recorded_calls",
+    label: "Recorded Calls",
+    subDepartments: ["presales"],
+  },
+  { value: "ps_script", label: "Script", subDepartments: ["presales"] },
 ];
+
+// Sub-department ke hisaab se modules filter
+export function getModuleOptions(subDepartment: string) {
+  return MODULE_OPTIONS.filter((m) =>
+    m.subDepartments.includes(subDepartment as SubDeptKey),
+  );
+}
+
 export const DAY_INFO_PRESALES: Record<
   number,
   { date: string; module: string }
@@ -75,6 +119,6 @@ export const DAY_INFO: Record<number, { date: string; module: string }> = {
   8: { date: "3 Nov", module: "Sales - 2 (Rate Chart)" },
 };
 
-export const MAX_VIDEO_MB = 100; // Cloudinary free plan: 100 MB per video
+export const MAX_VIDEO_MB = 300;
 export const MAX_PPT_MB = 20;
 export const PPT_EXT = /\.(pptx?|ppsx?)$/i;

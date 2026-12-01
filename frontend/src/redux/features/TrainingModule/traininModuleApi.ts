@@ -135,6 +135,7 @@ export const deleteTrainingModule = async (id: number) => {
 export const getTrainingStartDate = async (params: {
   department: string;
   subDepartment: string;
+  batchId?: string; // UC-Batch-01
 }): Promise<string | null> => {
   try {
     const response = await axiosInstance.get<
@@ -157,6 +158,7 @@ export const getTrainingStartDate = async (params: {
 export const saveTrainingStartDate = async (payload: {
   department: string;
   subDepartment: string;
+  batchId: string; // UC-Batch-01
   startDate: string; // "YYYY-MM-DD"
 }): Promise<string> => {
   try {
