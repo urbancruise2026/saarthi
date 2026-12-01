@@ -108,6 +108,7 @@ export const deductLeave = async ({
 };
 
 // Monthly credit: yearly_days / 12. Dobara chalane par duplicate credit nahi hota.
+// Grade: uc_staff_employment.grade (L7/L8) -> grades.grade_code -> grade_leave_policies.grade_id
 export const creditMonthlyLeave = async (year, month) => {
   const conn = await pool.getConnection();
   try {
@@ -119,11 +120,14 @@ export const creditMonthlyLeave = async (year, month) => {
       `INSERT INTO leave_ledger (employee_id, leave_type_id, year, month, txn_type, days, remarks)
        SELECT e.id, p.leave_type_id, ?, ?, 'MONTHLY_CREDIT', ROUND(p.yearly_days / 12, 2), 'Monthly credit'
        FROM uc_staff e
-       JOIN grade_leave_policies p ON p.grade_id = e.grade_id
+       JOIN uc_staff_employment emp ON emp.staff_id = e.id
+       JOIN grades g ON g.grade_code = emp.grade AND g.is_active = 1
+       JOIN grade_leave_policies p ON p.grade_id = g.id
        JOIN leave_types lt ON lt.id = p.leave_type_id
        WHERE lt.is_monthly_credit = 1
          AND e.is_active = 1
-         AND e.date_of_joining <= LAST_DAY(?)
+         AND COALESCE(TRIM(emp.employment_type), '') <> 'Probation'
+         AND emp.joining_date <= LAST_DAY(?)
          AND ? BETWEEN p.effective_from AND COALESCE(p.effective_to, '9999-12-31')
          AND NOT EXISTS (
            SELECT 1 FROM leave_ledger l
@@ -139,7 +143,7 @@ export const creditMonthlyLeave = async (year, month) => {
        SELECT DISTINCT employee_id, leave_type_id, year
        FROM leave_ledger
        WHERE year = ? AND txn_type = 'MONTHLY_CREDIT'
-       ON DUPLICATE KEY UPDATE id = id`,
+       ON DUPLICATE KEY UPDATE leave_balances.id = leave_balances.id`,
       [year],
     );
 
@@ -185,7 +189,10 @@ export const carryForwardLeave = async (fromYear) => {
               )
        FROM leave_balances lb
        JOIN leave_types lt ON lt.id = lb.leave_type_id
+       JOIN uc_staff e ON e.id = lb.employee_id
+       JOIN uc_staff_employment emp ON emp.staff_id = e.id
        WHERE lb.year = ? AND lt.is_carry_forward = 1
+         AND e.is_active = 1
        ON DUPLICATE KEY UPDATE opening_balance = VALUES(opening_balance)`,
       [toYear, fromYear],
     );
@@ -239,9 +246,10 @@ export const getLeaveSummary = async ({
       coParams.push(employeeId);
     }
     if (branchId) {
-      where.push("e.branch_id = ?");
+      // branch_id uc_staff me nahi, uc_staff_employment me hai
+      where.push("emp.branch_id = ?");
       params.push(branchId);
-      coWhere.push("e.branch_id = ?");
+      coWhere.push("emp.branch_id = ?");
       coParams.push(branchId);
     }
     if (departmentId) {
@@ -265,6 +273,7 @@ export const getLeaveSummary = async ({
          COALESCE(SUM(lb.opening_balance + lb.credited - lb.used), 0)  AS leaves_remaining
        FROM leave_balances lb
        JOIN uc_staff e ON e.id = lb.employee_id
+       LEFT JOIN uc_staff_employment emp ON emp.staff_id = e.id
        WHERE ${where.join(" AND ")}`,
       params,
     );
@@ -274,6 +283,7 @@ export const getLeaveSummary = async ({
       `SELECT COALESCE(SUM(c.days), 0) AS comp_off_balance
        FROM comp_offs c
        JOIN uc_staff e ON e.id = c.employee_id
+       LEFT JOIN uc_staff_employment emp ON emp.staff_id = e.id
        WHERE ${coWhere.join(" AND ")}`,
       coParams,
     );
