@@ -195,3 +195,93 @@ export const getBatchEmployees = async (batchPk) => {
   );
   return rows;
 };
+
+// ✅ Batch update: fields + employees add/remove (ek transaction me)
+export const updateBatchWithEmployees = async ({
+  id,
+  department,
+  subDepartment,
+  batchName,
+  staffIds,
+}) => {
+  const conn = await pool.getConnection();
+
+  try {
+    await conn.beginTransaction();
+
+    // Batch exist karta hai?
+    const [batchRows] = await conn.execute(
+      `SELECT id, batch_id FROM ${BATCH_TABLE} WHERE id = ?`,
+      [id],
+    );
+    if (batchRows.length === 0) {
+      const err = new Error("BATCH_NOT_FOUND");
+      err.code = "BATCH_NOT_FOUND";
+      throw err;
+    }
+    const batchCode = batchRows[0].batch_id;
+
+    // Saare staff ids valid hain?
+    const [found] = await conn.execute(
+      `SELECT COUNT(*) AS total FROM ${STAFF_TABLE}
+       WHERE ${STAFF_ID_COL} IN (${placeholders(staffIds)})`,
+      staffIds,
+    );
+    if (found[0].total !== staffIds.length) {
+      const err = new Error("INVALID_STAFF");
+      err.code = "INVALID_STAFF";
+      throw err;
+    }
+
+    // Step 1: batch ki fields update
+    await conn.execute(
+      `UPDATE ${BATCH_TABLE}
+       SET batch_name = ?, department = ?, sub_department = ?
+       WHERE id = ?`,
+      [batchName, department, subDepartment, id],
+    );
+
+    // Step 2: start date table ko bhi sync rakho (warna my-batch ka JOIN toot jayega)
+    await conn.execute(
+      `UPDATE training_start_dates
+       SET department = ?, sub_department = ?
+       WHERE batch_id COLLATE utf8mb4_unicode_ci = ? COLLATE utf8mb4_unicode_ci`,
+      [department, subDepartment, batchCode],
+    );
+
+    // Step 3: employees diff -> jo nikale gaye wo delete, jo naye hain wo insert
+    const [existingRows] = await conn.execute(
+      `SELECT staff_id FROM ${BATCH_EMPLOYEE_TABLE} WHERE batch_pk = ?`,
+      [id],
+    );
+    const existing = existingRows.map((r) => Number(r.staff_id));
+
+    const toRemove = existing.filter((sid) => !staffIds.includes(sid));
+    const toAdd = staffIds.filter((sid) => !existing.includes(sid));
+
+    if (toRemove.length > 0) {
+      await conn.execute(
+        `DELETE FROM ${BATCH_EMPLOYEE_TABLE}
+         WHERE batch_pk = ? AND staff_id IN (${placeholders(toRemove)})`,
+        [id, ...toRemove],
+      );
+    }
+
+    if (toAdd.length > 0) {
+      const values = toAdd.map(() => "(?, ?)").join(", ");
+      const params = toAdd.flatMap((staffId) => [id, staffId]);
+      await conn.execute(
+        `INSERT INTO ${BATCH_EMPLOYEE_TABLE} (batch_pk, staff_id) VALUES ${values}`,
+        params,
+      );
+    }
+
+    await conn.commit();
+    return id;
+  } catch (error) {
+    await conn.rollback();
+    throw error;
+  } finally {
+    conn.release();
+  }
+};

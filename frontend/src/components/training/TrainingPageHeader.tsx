@@ -120,7 +120,7 @@ export default function TrainingPageHeader({
           <button
             type="button"
             onClick={onAddBatchEmployee}
-            className="flex h-[74px] items-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700"
+            className="flex h-[74px] items-center gap-1 rounded-xl bg-indigo-600 px-1 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700"
           >
             <UserPlus size={18} />
             Add Batch Employee
@@ -132,7 +132,7 @@ export default function TrainingPageHeader({
           <button
             type="button"
             onClick={onAddDate}
-            className="flex h-[74px] items-center gap-2 rounded-xl bg-amber-500 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-amber-600"
+            className="flex h-[74px] items-center gap-1 rounded-xl bg-amber-500 px-1 text-sm font-bold text-white shadow-sm transition hover:bg-amber-600"
           >
             <CalendarDays size={18} />
             Add Training Date
@@ -144,7 +144,7 @@ export default function TrainingPageHeader({
           <button
             type="button"
             onClick={onAddMapQuery}
-            className="flex h-[74px] items-center gap-2 rounded-xl bg-purple-600 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-purple-700"
+            className="flex h-[74px] items-center gap-1 rounded-xl bg-purple-600 px-1 text-sm font-bold text-white shadow-sm transition hover:bg-purple-700"
           >
             <HelpCircle size={18} />
             Add Map Query
@@ -156,7 +156,7 @@ export default function TrainingPageHeader({
           <button
             type="button"
             onClick={onAdd}
-            className="flex h-[74px] items-center gap-2 rounded-xl bg-green-600 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-green-700"
+            className="flex h-[74px] items-center gap-1 rounded-xl bg-green-600 px-1 text-sm font-bold text-white shadow-sm transition hover:bg-green-700"
           >
             <Plus size={18} />
             Add Training Module
@@ -167,9 +167,9 @@ export default function TrainingPageHeader({
           <button
             type="button"
             onClick={onTrack}
-            className="flex h-[74px] items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700"
+            className="flex h-[74px] items-center gap-1 rounded-xl bg-blue-600 px-1 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700"
           >
-            Training Track Table
+            Training Table
           </button>
         )}
       </div>

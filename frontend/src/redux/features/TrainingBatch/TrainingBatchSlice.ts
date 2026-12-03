@@ -9,6 +9,7 @@ import {
   createBatchApi,
   getMyBatch,
   getEmployeesByBatch,
+  updateBatchApi,
 } from "./TrainingBatchApi";
 
 interface BatchState {
@@ -22,6 +23,7 @@ interface BatchState {
   error: string | null;
   batchEmployees: BatchStaff[];
   loadingBatchEmployees: boolean;
+  updating: boolean; // <-- NEW
 }
 
 const initialState: BatchState = {
@@ -35,6 +37,7 @@ const initialState: BatchState = {
   error: null,
   batchEmployees: [],
   loadingBatchEmployees: false,
+  updating: false, // <-- NEW
 };
 
 // Dropdown ke liye uc_staff_profile list
@@ -107,6 +110,20 @@ export const fetchBatchEmployees = createAsyncThunk<
   } catch (error: any) {
     return rejectWithValue(
       error?.response?.data?.message || "Failed to fetch batch employees",
+    );
+  }
+});
+
+export const updateBatch = createAsyncThunk<
+  Batch,
+  { id: number; payload: CreateBatchPayload },
+  { rejectValue: string }
+>("batch/updateBatch", async ({ id, payload }, { rejectWithValue }) => {
+  try {
+    return await updateBatchApi(id, payload);
+  } catch (error: any) {
+    return rejectWithValue(
+      error?.response?.data?.message || "Failed to update batch",
     );
   }
 });
@@ -193,6 +210,21 @@ const batchSlice = createSlice({
         state.loadingBatchEmployees = false;
         state.batchEmployees = [];
         state.error = action.payload || "Failed to fetch batch employees";
+      })
+      // UPDATE
+      .addCase(updateBatch.pending, (state) => {
+        state.updating = true;
+        state.error = null;
+      })
+      .addCase(updateBatch.fulfilled, (state, action) => {
+        state.updating = false;
+        state.batches = state.batches.map((b) =>
+          b.id === action.payload.id ? action.payload : b,
+        );
+      })
+      .addCase(updateBatch.rejected, (state, action) => {
+        state.updating = false;
+        state.error = action.payload || "Failed to update batch";
       });
   },
 });

@@ -8,6 +8,7 @@ import {
   getAllBatches,
   getBatchByStaffId,
   getBatchEmployees,
+  updateBatchWithEmployees,
 } from "./trainingBatch.model.js";
 
 const DEPARTMENTS = { sales: ["presales", "telesales"] };
@@ -127,10 +128,59 @@ const getEmployeesOfBatch = asyncHandler(async (req, res) => {
     .json(new ApiResponse(200, employees || [], "Batch employees fetched"));
 });
 
+const updateBatch = asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new ApiError(400, "Invalid batch id");
+  }
+
+  const department = String(req.body.department || "").toLowerCase();
+  const subDepartment = String(req.body.subDepartment || "").toLowerCase();
+  const batchName = String(req.body.batchName || "").trim();
+
+  if (!DEPARTMENTS[department]?.includes(subDepartment)) {
+    throw new ApiError(400, "Invalid department or sub department");
+  }
+  if (!batchName) throw new ApiError(400, "Batch name is required");
+
+  if (!Array.isArray(req.body.staffIds) || req.body.staffIds.length === 0) {
+    throw new ApiError(400, "Select at least one employee");
+  }
+
+  const staffIds = [...new Set(req.body.staffIds.map(Number))];
+  if (staffIds.some((sid) => !Number.isInteger(sid) || sid <= 0)) {
+    throw new ApiError(400, "Invalid employee selected");
+  }
+
+  try {
+    await updateBatchWithEmployees({
+      id,
+      department,
+      subDepartment,
+      batchName,
+      staffIds,
+    });
+  } catch (error) {
+    if (error.code === "BATCH_NOT_FOUND") {
+      throw new ApiError(404, "Batch not found");
+    }
+    if (error.code === "INVALID_STAFF") {
+      throw new ApiError(400, "Some selected employees are not valid");
+    }
+    throw error;
+  }
+
+  const batch = await getBatchById(id);
+  return res
+    .status(200)
+    .json(new ApiResponse(200, batch, "Batch updated successfully"));
+});
+
 export {
   fetchStaffOptions,
   createBatch,
   getBatches,
   getMyBatch,
   getEmployeesOfBatch,
+  updateBatch,
 };

@@ -1,13 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Building2,
   CalendarDays,
   Clock,
   FileText,
+  Info,
   Keyboard,
+  MapPin,
   MessageSquareText,
   PlayCircle,
   Users,
+  X,
 } from "lucide-react";
 import type { TrainingCategory } from "@/redux/features/TrainingModule/traininModuleApi";
 import { SUB_DEPARTMENT_LABEL, type ModuleKey } from "./constants";
@@ -17,6 +21,8 @@ import LeadFileButton from "./LeadFileButton";
 import QueryModal from "./Query/QueryModal";
 import AnswersModal from "./Query/AnswersModal";
 import TypingModal from "./TypingModal";
+import GoogleMapQuestionsModal from "./GoogleMap/GoogleMapQuestionsModal";
+import TypingTestModal from "./TypingTest/TypingTestModal";
 import { getDayDate } from "./utils";
 
 import {
@@ -36,6 +42,9 @@ type Props = {
   onOpenLead: (category: TrainingCategory, moduleKey: ModuleKey) => void;
 };
 
+const GOOGLE_MAP_VIDEO_URL =
+  "https://www.youtube.com/embed/02m6FLqfxd4?si=kLMN2dALRM3iHNLi";
+
 const thClass =
   "sticky top-0 z-20 bg-blue-900 px-3 py-1 text-base font-extrabold";
 
@@ -49,6 +58,14 @@ const DAY_MODULE_NAME: Record<number, string> = {
   6: "Sales-1",
   7: "Sales-2 (Basics)",
   8: "Sales-2 (Rate Chart)",
+  9: "Sales-2 (Rate Quote)",
+  10: "Sales-3 (FuP, Conv)",
+  11: "Sales-4 (SOP - Doc - DSR)",
+  12: "Sales-4 (SOP - Doc - DSR)",
+  13: "Sales-4 (SOP - Doc - DSR)",
+  14: "Sales-5 (Success Tips)",
+  15: "Sales-1 (Lead) + Sales-2 (Basics)",
+  16: "Sales-3 (After Sales)",
 };
 
 export default function TrainingTable({
@@ -66,6 +83,27 @@ export default function TrainingTable({
 
   // kis day ke liye typing popup khula hai (null = band)
   const [typingDay, setTypingDay] = useState<number | null>(null);
+
+  // Google Map Questions popup (null = band)
+  const [mapModule, setMapModule] = useState<
+    "google_map_1" | "google_map_2" | null
+  >(null);
+
+  // Google Maps video popup
+  const [videoOpen, setVideoOpen] = useState(false);
+
+  // Typing Info button ka popup -> 1 Minute Typing Test (null = band)
+  const [typingInfoDay, setTypingInfoDay] = useState<number | null>(null);
+
+  // Esc se sirf video popup band karo (typing test modal apna Esc khud handle karta hai)
+  useEffect(() => {
+    if (!videoOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setVideoOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [videoOpen]);
 
   const videoBtn = (key: ModuleKey) => (
     <LeadFileButton
@@ -97,6 +135,43 @@ export default function TrainingTable({
       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-green-800 shadow-sm ring-1 ring-green-300 transition hover:bg-green-50"
     >
       <Keyboard size={16} />
+    </button>
+  );
+
+  // Typing Info button -> 1 Minute Typing Test modal kholta hai
+  const typingInfoBtn = (day: number) => (
+    <button
+      type="button"
+      title="Typing Info"
+      aria-label="Typing Info"
+      onClick={() => setTypingInfoDay(day)}
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-blue-800 shadow-sm ring-1 ring-blue-300 transition hover:bg-blue-50"
+    >
+      <Info size={16} />
+    </button>
+  );
+
+  // Google Map Questions button
+  const mapBtn = (key: "google_map_1" | "google_map_2") => (
+    <button
+      type="button"
+      title="Google Map Questions"
+      aria-label="Google Map Questions"
+      onClick={() => setMapModule(key)}
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-green-800 shadow-sm ring-1 ring-green-300 transition hover:bg-green-50"
+    >
+      <MapPin size={16} />
+    </button>
+  );
+
+  // Google Maps video play button
+  const mapVideoBtn = () => (
+    <button
+      type="button"
+      onClick={() => setVideoOpen(true)}
+      className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white shadow transition hover:bg-red-700 active:scale-95"
+    >
+      ▶
     </button>
   );
 
@@ -163,7 +238,7 @@ export default function TrainingTable({
         </div>
       </div>
 
-      {/* SCROLL BOX 👈 custom-scroll class yahan add ki hai */}
+      {/* SCROLL BOX */}
       <div className="custom-scroll min-h-0 flex-1 overflow-auto">
         <table className="w-full min-w-[1100px] border-separate border-spacing-0">
           <thead>
@@ -286,12 +361,16 @@ export default function TrainingTable({
                     Typing Tutor
                   </span>
                   {typingBtn(2)}
+                  {typingInfoBtn(2)}
                 </Pill>
 
-                <Pill tone="green" className="h-full m-2">
+                {/* Google Maps (Day 2) */}
+                <Pill tone="green" className="h-full m-2 gap-3">
                   <div className="text-center text-base font-extrabold leading-7 text-slate-800">
-                    Google Maps <br />
+                    Google Maps
                   </div>
+                  {mapVideoBtn()}
+                  {mapBtn("google_map_1")}
                 </Pill>
               </Cell>
             </tr>
@@ -408,12 +487,16 @@ export default function TrainingTable({
                     Typing Tutor
                   </span>
                   {typingBtn(6)}
+                  {typingInfoBtn(6)}
                 </Pill>
 
-                <Pill tone="green" className="h-full m-2">
+                {/* Google Maps (Day 6) */}
+                <Pill tone="green" className="h-full m-2 gap-3">
                   <div className="text-center text-base font-extrabold leading-7 text-slate-800">
-                    Google Maps <br />
+                    Google Maps
                   </div>
+                  {mapVideoBtn()}
+                  {mapBtn("google_map_2")}
                 </Pill>
               </Cell>
             </tr>
@@ -469,8 +552,289 @@ export default function TrainingTable({
                 </Pill>
               </Cell>
             </tr>
+
+            {/* DAY 9 */}
+            <tr>
+              {dayCell(9)}
+
+              <Cell>
+                <Pill tone="blue" className="flex-wrap gap-3">
+                  <span className="text-xl font-extrabold">
+                    Sales-2
+                    <span className="ml-1 text-sm font-semibold">
+                      (Rate Quote)
+                    </span>
+                  </span>
+                  {videoBtn("sales2_ratequote")}
+                </Pill>
+              </Cell>
+
+              {/* Classroom */}
+              <Cell>
+                <TrainerBadge name="RENU" />
+                <Pill tone="red" className="flex-col">
+                  <div className="flex items-center gap-3 text-xl font-extrabold">
+                    Rate Quote
+                    {showAnswerBtn(9)}
+                  </div>
+                  <div className="mt-2 text-sm font-bold">
+                    (Next Month&apos;s Lead - 3/TS)
+                  </div>
+                </Pill>
+              </Cell>
+
+              <Cell>
+                <TrainerBadge name="RENU" />
+                <Pill tone="purple">
+                  <span className="text-xl font-black text-red-700">
+                    TEST - 2
+                  </span>
+                </Pill>
+              </Cell>
+            </tr>
+
+            {/* ───────── SALES CONVERSION ───────── */}
+            <SectionHeading title="SALES" subtitle="CONVERSION" />
+
+            {/* mode header: sirf Classroom + Practical */}
+            <tr>
+              <td className="border-b border-r border-slate-200" />
+              <Cell>
+                <Pill tone="red" className="gap-3">
+                  <Users className="text-red-600" size={30} />
+                  <div className="text-left">
+                    <div className="text-xl font-black text-red-700">
+                      CLASSROOM
+                    </div>
+                    <div className="text-sm font-semibold text-red-600">
+                      (Senior Se Seekho)
+                    </div>
+                  </div>
+                </Pill>
+              </Cell>
+              <td
+                colSpan={2}
+                className="border-b border-slate-200 px-2.5 py-2.5 align-middle"
+              >
+                <Pill tone="green" className="gap-3">
+                  <div className="text-center">
+                    <div className="text-xl font-black text-green-800">
+                      PRACTICAL
+                    </div>
+                    <div className="text-sm font-semibold text-slate-600">
+                      (Ab Khud Karo)
+                    </div>
+                  </div>
+                </Pill>
+              </td>
+            </tr>
+
+            {/* DAY 10 */}
+            <tr>
+              {dayCell(10)}
+              <Cell>
+                <Pill tone="red" className="gap-3">
+                  <span className="text-xl font-extrabold">
+                    Sales-3
+                    <span className="ml-1 text-sm font-semibold">
+                      (FuP, Conv)
+                    </span>
+                  </span>
+                  {showAnswerBtn(10)}
+                </Pill>
+              </Cell>
+
+              {/* START SALES: Day 10 se 14 tak */}
+              <td
+                colSpan={2}
+                rowSpan={5}
+                className="border-b border-slate-200 px-2.5 py-2.5 align-middle"
+              >
+                <Pill tone="purple" className="h-full flex-col">
+                  <span className="text-3xl font-black uppercase tracking-[0.3em] text-fuchsia-700">
+                    Start Sales
+                  </span>
+                  <span className="mt-2 text-sm font-bold text-red-600">
+                    (Conversion Help by TL)
+                  </span>
+                </Pill>
+              </td>
+            </tr>
+
+            {/* DAY 11 (Sales-4: Day 11-13 rowSpan) */}
+            <tr>
+              {dayCell(11)}
+              <Cell rowSpan={3}>
+                <Pill tone="red" className="h-full flex-col text-center">
+                  <div className="flex items-center justify-center gap-3 text-xl font-extrabold">
+                    Sales-4
+                    {showAnswerBtn(11)}
+                  </div>
+                  <div className="mt-2 text-sm font-bold">
+                    (SOP - Doc - DSR)
+                  </div>
+                </Pill>
+              </Cell>
+            </tr>
+
+            {/* DAY 12 */}
+            <tr>{dayCell(12)}</tr>
+
+            {/* DAY 13 */}
+            <tr>{dayCell(13)}</tr>
+
+            {/* DAY 14 */}
+            <tr>
+              {dayCell(14)}
+              <Cell>
+                <Pill tone="red" className="gap-3">
+                  <span className="text-xl font-extrabold">
+                    Sales-5
+                    <span className="ml-1 text-sm font-semibold">
+                      (Success Tips)
+                    </span>
+                  </span>
+                  {showAnswerBtn(14)}
+                </Pill>
+              </Cell>
+            </tr>
+
+            {/* ───────── AFTER SALES ───────── */}
+            <SectionHeading title="AFTER" subtitle="SALES" />
+            <ModeHeader />
+
+            {/* DAY 15 */}
+            <tr>
+              {dayCell(15)}
+
+              {/* Self Learn: Sales-1 (Lead) + Sales-2 (Basics) */}
+              <Cell>
+                <Pill tone="blue" className="m-2 flex-wrap gap-3">
+                  <span className="text-xl font-extrabold">
+                    Sales-1
+                    <span className="ml-1 text-sm font-semibold">(Lead)</span>
+                  </span>
+                  {videoBtn("after_sales1")}
+                </Pill>
+                <Pill tone="blue" className="m-2 flex-wrap gap-3">
+                  <span className="text-xl font-extrabold">
+                    Sales-2
+                    <span className="ml-1 text-sm font-semibold">(Basics)</span>
+                  </span>
+                  {videoBtn("after_sales2")}
+                </Pill>
+              </Cell>
+
+              {/* Classroom */}
+              <Cell>
+                <TrainerBadge name="RENU" />
+                <Pill tone="red" className="gap-3">
+                  <span className="text-xl font-extrabold">Sales-1</span>
+                  {showAnswerBtn(15)}
+                </Pill>
+              </Cell>
+
+              {/* Practical / Revise / Test */}
+              <Cell>
+                <Pill tone="green" className="h-full flex-wrap gap-3">
+                  <div className="text-center text-xl font-extrabold leading-9 text-slate-800">
+                    Group Discuss +
+                    <br />
+                    Google Maps
+                  </div>
+                  {mapVideoBtn()}
+                  {mapBtn("google_map_2")}
+                </Pill>
+              </Cell>
+            </tr>
+
+            {/* DAY 16 */}
+            <tr>
+              {dayCell(16)}
+
+              {/* Sales-3: Self Learn + Classroom dono columns me */}
+              <td
+                colSpan={2}
+                className="border-b border-r border-slate-200 px-2.5 py-2.5 align-middle"
+              >
+                <Pill tone="red" className="flex-wrap justify-start gap-4">
+                  <div className="text-left">
+                    <div className="text-xl font-extrabold text-red-700">
+                      Sales-3
+                      <span className="ml-1 text-sm font-semibold">
+                        (After Sales)
+                      </span>
+                    </div>
+                    <div className="mt-1 text-sm font-bold leading-6 text-red-700">
+                      1- Duty Slip
+                      <br />
+                      2- Veh. Details
+                    </div>
+                  </div>
+                  {videoBtn("after_sales3")}
+                  {showAnswerBtn(16)}
+                </Pill>
+              </td>
+
+              <Cell>
+                <Pill tone="green" className="h-full flex-col">
+                  <span className="text-2xl font-black text-green-800">
+                    S.O.P.
+                  </span>
+                  <span className="mt-1 text-sm font-bold text-green-800">
+                    SalesPitch, FAQs
+                  </span>
+                </Pill>
+              </Cell>
+            </tr>
+
+            {/* REVIEW SESSION (day number nahi hota) */}
+            <tr>
+              <td className="border-b border-r border-slate-200" />
+              <td
+                colSpan={3}
+                className="border-b border-slate-200 px-2.5 py-2.5 align-middle"
+              >
+                <Pill tone="purple" className="h-full flex-col gap-1">
+                  <span className="text-3xl font-black text-purple-700">
+                    Review Session
+                  </span>
+                  <span className="text-lg font-bold text-purple-700">
+                    Success Factors <span className="text-slate-900">+</span>{" "}
+                    Motivational Videos{" "}
+                    <span className="text-slate-900">+</span> Core Commandments
+                  </span>
+                </Pill>
+              </td>
+            </tr>
           </tbody>
         </table>
+      </div>
+
+      {/* DO'S & DONT'S */}
+      <div className="grid shrink-0 grid-cols-2 border-t border-slate-200 text-sm">
+        <div className="flex items-start gap-4 bg-green-50 px-5 py-4">
+          <span className="shrink-0 rounded bg-green-200 px-3 py-1 text-base font-black text-green-800">
+            DO&apos;S
+          </span>
+          <div className="space-y-2 font-semibold text-slate-800">
+            <p>
+              1- Take Training Very Seriously. Your success depends entirely on
+              your Learning in this Training.
+            </p>
+            <p>2- Learn everything of this Training Module by heart.</p>
+          </div>
+        </div>
+
+        <div className="flex items-start gap-4 border-l border-slate-200 bg-rose-50 px-5 py-4">
+          <span className="shrink-0 rounded bg-pink-200 px-3 py-1 text-base font-black text-red-600">
+            DONT&apos;s
+          </span>
+          <p className="font-semibold text-red-600">
+            1- LEAVES NOT ALLOWED during Training period as it delays Training
+            &amp; affect others.
+          </p>
+        </div>
       </div>
 
       {/* FOOTER / LEGEND */}
@@ -499,6 +863,46 @@ export default function TrainingTable({
         </span>
       </div>
 
+      {/* GOOGLE MAPS VIDEO MODAL (portal: overflow-hidden se clip nahi hoga) */}
+      {videoOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4"
+            onClick={() => setVideoOpen(false)}
+          >
+            <div
+              className="relative w-full max-w-4xl overflow-hidden rounded-xl bg-black shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                aria-label="Close video"
+                onClick={() => setVideoOpen(false)}
+                className="absolute right-2 top-2 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-slate-900 hover:bg-white"
+              >
+                <X size={18} />
+              </button>
+              <div className="aspect-video w-full">
+                <iframe
+                  className="h-full w-full"
+                  src={`${GOOGLE_MAP_VIDEO_URL}&autoplay=1&rel=0`}
+                  title="Google Maps Training Video"
+                  allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                  allowFullScreen
+                />
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* TYPING TEST MODAL (Typing Info button ka popup) */}
+      <TypingTestModal
+        open={typingInfoDay !== null}
+        onClose={() => setTypingInfoDay(null)}
+        day={typingInfoDay}
+      />
+
       {/* QUERY MODAL: ek hi baar, root me */}
       <QueryModal
         open={queryDay !== null}
@@ -523,6 +927,15 @@ export default function TrainingTable({
         onClose={() => setTypingDay(null)}
         subDepartment={subDepartment}
         day={typingDay}
+      />
+
+      {/* GOOGLE MAP QUESTIONS MODAL */}
+      <GoogleMapQuestionsModal
+        open={mapModule !== null}
+        onClose={() => setMapModule(null)}
+        department="sales"
+        subDepartment={subDepartment}
+        moduleKey={mapModule}
       />
     </div>
   );

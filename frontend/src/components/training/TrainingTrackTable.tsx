@@ -11,6 +11,7 @@ import {
   Users,
   Layers,
   ArrowLeft,
+  MapPin,
 } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/hooks/useRedux";
 import { fetchAllReviews } from "@/redux/features/TrainingReview/trainingReviewSlice";
@@ -21,10 +22,28 @@ import {
   fetchBatchEmployees,
 } from "@/redux/features/TrainingBatch/TrainingBatchSlice";
 import type { Batch } from "@/redux/features/TrainingBatch/TrainingBatchApi";
+// Types API file se (path apne hisaab se)
+import type {
+  ModuleQuestion,
+  SavedMapAnswer,
+} from "@/redux/features/TrainingMapQuery/trainingMapQueryApi";
+// Data slice ke thunks se (path apne hisaab se)
+import {
+  getModuleQuestions,
+  getAllMapAnswers,
+} from "@/redux/features/TrainingMapQuery/trainingMapQuerySlice";
 
 const TOTAL_DAYS = 8;
 const EMPTY_BATCHES: Batch[] = [];
 const EMPTY_EMPLOYEES: BatchEmployee[] = [];
+
+const MAP_MODULES = [
+  { key: "google_map_1", label: "Google Map 1" },
+  { key: "google_map_2", label: "Google Map 2" },
+] as const;
+
+const EMPTY_MAP_QUESTIONS: Record<string, ModuleQuestion[]> = {};
+const EMPTY_MAP_ANSWERS: Record<string, SavedMapAnswer[]> = {};
 
 /* ============================ Types ============================ */
 
@@ -63,6 +82,12 @@ type TrainingBatchState = {
   loading?: boolean;
   batchEmployees?: BatchEmployee[];
   loadingBatchEmployees?: boolean;
+};
+
+// Redux me trainingMapQuery slice ka jo hissa yaha chahiye
+type TrainingMapQueryState = {
+  questionsByModule?: Record<string, ModuleQuestion[]>;
+  allAnswersByModule?: Record<string, SavedMapAnswer[]>;
 };
 
 // API se aane wale queries ka raw shape
@@ -216,6 +241,17 @@ export default function TrainingTrackTable() {
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
+  // Google Map questions + sabke answers (slice se)
+  const mapState = useAppSelector(
+    (s) =>
+      (s as unknown as { trainingMapQuery?: TrainingMapQueryState })
+        .trainingMapQuery,
+  );
+  const mapQuestions = mapState?.questionsByModule ?? EMPTY_MAP_QUESTIONS;
+  const mapAnswersByModule = mapState?.allAnswersByModule ?? EMPTY_MAP_ANSWERS;
+  const [mapLoading, setMapLoading] = useState(false);
+  const [mapReload, setMapReload] = useState(0);
+
   // 1) Saare sales batches load karo
   useEffect(() => {
     dispatch(fetchBatches({ department: "sales" }));
@@ -237,7 +273,32 @@ export default function TrainingTrackTable() {
     setSearch("");
   }, [dispatch, selectedBatch]);
 
+  // 3) Batch select hote hi: Google Map questions + answers slice se laao
+  useEffect(() => {
+    if (!selectedBatch) return;
+    let cancelled = false;
+    const base = {
+      department: selectedBatch.department,
+      subDepartment: selectedBatch.subDepartment,
+    };
+
+    setMapLoading(true);
+    Promise.all(
+      MAP_MODULES.flatMap((m) => [
+        dispatch(getModuleQuestions({ ...base, moduleKey: m.key })),
+        dispatch(getAllMapAnswers({ ...base, moduleKey: m.key })),
+      ]),
+    ).finally(() => {
+      if (!cancelled) setMapLoading(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [dispatch, selectedBatch, mapReload]);
+
   const refresh = () => {
+    setMapReload((n) => n + 1);
     dispatch(fetchBatches({ department: "sales" }));
     dispatch(getTrainingQueries(undefined));
     if (selectedBatch) {
@@ -300,6 +361,17 @@ export default function TrainingTrackTable() {
     });
     return Array.from(map.entries());
   };
+
+  // Ek employee ke Google Map 1 / 2 ke answers
+  const getMapData = (empKey: string) =>
+    MAP_MODULES.map((m) => {
+      const answers = (mapAnswersByModule[m.key] ?? []).filter(
+        (a) => String(a.employee_id) === empKey,
+      );
+      const answered = answers.filter((a) => a.answer?.trim()).length;
+      const total = mapQuestions[m.key]?.length ?? 0;
+      return { ...m, answers, answered, total };
+    });
 
   const toggle = (key: string) =>
     setExpanded((p) => ({ ...p, [key]: !p[key] }));
@@ -494,6 +566,7 @@ export default function TrainingTrackTable() {
                             )
                           : null;
                       const qByDate = isOpen ? queriesByDate(g) : [];
+                      const mapData = isOpen ? getMapData(g.key) : [];
 
                       return (
                         <Fragment key={g.key}>
@@ -845,6 +918,113 @@ export default function TrainingTrackTable() {
                                           </div>
                                         ))}
                                       </div>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* GOOGLE MAP: QUESTION & ANSWER */}
+                                <div className="mt-4 overflow-hidden rounded-xl border border-sky-200 bg-white shadow-sm">
+                                  <div className="flex items-center justify-between bg-gradient-to-r from-sky-600 to-cyan-500 px-4 py-3">
+                                    <div className="flex items-center gap-2.5 text-white">
+                                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/20">
+                                        <MapPin size={18} />
+                                      </span>
+                                      <div>
+                                        <p className="text-sm font-bold leading-tight">
+                                          Google Map Questions &amp; Answers
+                                        </p>
+                                        <p className="text-[11px] text-white/80">
+                                          {g.emp.name}
+                                        </p>
+                                      </div>
+                                    </div>
+                                    <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-sky-700">
+                                      {mapData.reduce(
+                                        (s, m) => s + m.answered,
+                                        0,
+                                      )}{" "}
+                                      /{" "}
+                                      {mapData.reduce((s, m) => s + m.total, 0)}{" "}
+                                      Answered
+                                    </span>
+                                  </div>
+
+                                  <div className="space-y-4 bg-sky-50/40 p-4">
+                                    {mapLoading ? (
+                                      <div className="flex items-center justify-center gap-2 py-6 text-sm text-slate-500">
+                                        <Loader2
+                                          size={16}
+                                          className="animate-spin"
+                                        />
+                                        Loading map answers...
+                                      </div>
+                                    ) : (
+                                      mapData.map((m) => (
+                                        <div
+                                          key={m.key}
+                                          className="rounded-lg border border-sky-100 bg-white p-3 shadow-sm"
+                                        >
+                                          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2">
+                                              <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-700">
+                                                {m.label}
+                                              </span>
+                                              <span
+                                                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                                                  m.answered > 0
+                                                    ? "bg-emerald-100 text-emerald-700"
+                                                    : "bg-slate-100 text-slate-500"
+                                                }`}
+                                              >
+                                                {m.answered} / {m.total}{" "}
+                                                answered
+                                              </span>
+                                            </div>
+                                            {m.answers.length > 0 && (
+                                              <span className="flex items-center gap-1.5 text-xs text-slate-500">
+                                                <Calendar
+                                                  size={12}
+                                                  className="text-sky-600"
+                                                />
+                                                Submitted:{" "}
+                                                {formatDate(
+                                                  m.answers[
+                                                    m.answers.length - 1
+                                                  ].created_at,
+                                                )}
+                                              </span>
+                                            )}
+                                          </div>
+
+                                          {m.answers.length === 0 ? (
+                                            <p className="py-3 text-center text-sm text-slate-500">
+                                              Is employee ne abhi tak {m.label}{" "}
+                                              ke answers submit nahi kiye
+                                            </p>
+                                          ) : (
+                                            <div className="space-y-2">
+                                              {m.answers.map((a, idx) => (
+                                                <div
+                                                  key={a.id}
+                                                  className="flex items-start gap-3 rounded-lg border border-slate-100 border-l-4 border-l-sky-400 bg-white px-3 py-2.5"
+                                                >
+                                                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sky-100 text-[11px] font-extrabold text-sky-700">
+                                                    Q{idx + 1}
+                                                  </span>
+                                                  <div className="min-w-0 flex-1">
+                                                    <p className="break-words text-sm font-semibold text-slate-800">
+                                                      {a.question}
+                                                    </p>
+                                                    <p className="mt-1 whitespace-pre-wrap break-words rounded-md bg-emerald-50 px-2.5 py-1.5 text-sm text-slate-700">
+                                                      {a.answer}
+                                                    </p>
+                                                  </div>
+                                                </div>
+                                              ))}
+                                            </div>
+                                          )}
+                                        </div>
+                                      ))
                                     )}
                                   </div>
                                 </div>

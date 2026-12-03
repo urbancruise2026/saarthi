@@ -180,3 +180,20 @@ export const getAllMapAnswers = async ({
   );
   return rows;
 };
+
+// Employee ne is module ka answer pehle submit kiya hai ya nahi
+export const hasSubmittedMapAnswers = async ({
+  employeeId,
+  department,
+  subDepartment,
+  moduleKey,
+}) => {
+  const [rows] = await pool.query(
+    `SELECT 1 FROM training_map_query
+     WHERE employee_id = ? AND department = ?
+       AND sub_department = ? AND module_key = ?
+     LIMIT 1`,
+    [employeeId, department, subDepartment, moduleKey],
+  );
+  return rows.length > 0;
+};

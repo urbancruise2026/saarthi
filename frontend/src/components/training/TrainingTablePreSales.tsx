@@ -14,6 +14,8 @@ import {
   Users,
   MapPin,
   X,
+  FileCheck,
+  ChartNoAxesColumnIncreasing,
 } from "lucide-react";
 import type { TrainingCategory } from "../../redux/features/TrainingModule/traininModuleApi";
 import { SUB_DEPARTMENT_LABEL, type ModuleKey } from "./constants";
@@ -34,7 +36,8 @@ import {
 
 import GoogleMapQuestionsModal from "./GoogleMap/GoogleMapQuestionsModal";
 import TypingTestModal from "./TypingTest/TypingTestModal";
-import { useAppSelector } from "@/hooks/useRedux";
+import { useAppDispatch, useAppSelector } from "@/hooks/useRedux";
+import { saveMyTypingResult } from "@/redux/features/trainingTyping/trainingTypingSlice"; // apna path
 
 type Props = {
   subDepartment: "presales" | "telesales";
@@ -44,6 +47,7 @@ type Props = {
   onOpenLead: (category: TrainingCategory, moduleKey: ModuleKey) => void;
 };
 
+const TYPING_TUTOR_URL = "https://www.speedtypingonline.com/typing-lessons";
 const GOOGLE_MAP_VIDEO_URL =
   "https://www.youtube.com/embed/02m6FLqfxd4?si=kLMN2dALRM3iHNLi";
 const thClass =
@@ -82,6 +86,8 @@ export default function TrainingTablePreSales({
   onOpenReview,
   onOpenLead,
 }: Props) {
+  const dispatch = useAppDispatch();
+
   // store me reducer key "trainingBatch" hai. Parent ne fetchMyBatch dispatch kiya hai, yahan sirf read karo
   const batchState = useAppSelector((s) => s.trainingBatch);
   const myBatch = batchState?.myBatch ?? null;
@@ -116,7 +122,7 @@ export default function TrainingTablePreSales({
     "google_map_1" | "google_map_2" | null
   >(null);
 
-  // Typing Info button ka popup -> 1 Minute Typing Test (null = band)
+  // Typing Info button ka popup -> 5 Minute Typing Test (null = band)
   const [typingInfoDay, setTypingInfoDay] = useState<number | null>(null);
 
   // Esc se sirf video popup band karo (typing test modal apna Esc khud handle karta hai)
@@ -156,23 +162,54 @@ export default function TrainingTablePreSales({
       title="Typing Scores"
       aria-label="Typing Scores"
       onClick={() => setTypingDay(day)}
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-green-800 shadow-sm ring-1 ring-green-300 transition hover:bg-green-50"
+      className="flex flex-col items-center justify-center gap-1 shrink-0 rounded-full text-green-800 transition hover:text-green-900"
     >
-      <Keyboard size={16} />
+      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-green-300 hover:bg-green-50">
+        <FileCheck size={16} />
+      </span>
+
+      <span className="text-[10px] font-bold leading-none text-slate-600">
+        Typing Score
+      </span>
     </button>
   );
-
-  // Typing Info button -> 1 Minute Typing Test modal kholta hai
+  // Typing Info button -> 5 Minute Typing Test modal kholta hai
   const typingInfoBtn = (day: number) => (
     <button
       type="button"
-      title="Typing Info"
+      title="Typing test"
       aria-label="Typing Info"
       onClick={() => setTypingInfoDay(day)}
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-blue-800 shadow-sm ring-1 ring-blue-300 transition hover:bg-blue-50"
+      className="flex flex-col items-center justify-center gap-1 shrink-0 rounded-full text-blue-800 transition hover:text-blue-900"
     >
-      <Info size={16} />
+      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-blue-300 hover:bg-blue-50">
+        <ChartNoAxesColumnIncreasing size={16} />
+      </span>
+
+      <span className="text-[10px] font-bold leading-none text-slate-600">
+        Typing Test
+      </span>
     </button>
+  );
+
+  // Typing Tutor button -> speedtypingonline lessons naye tab me kholta hai
+  const typingTutorBtn = () => (
+    <a
+      href={TYPING_TUTOR_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Typing Tutor"
+      aria-label="Typing Tutor"
+      className="flex flex-col items-center justify-center gap-1 shrink-0 rounded-full text-purple-800 transition hover:text-purple-900"
+    >
+      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-purple-300 hover:bg-purple-50">
+        <Keyboard size={16} />
+      </span>
+
+      <span className="text-[10px] font-bold leading-none text-slate-600">
+        Tutor
+      </span>
+    </a>
   );
 
   const mapBtn = (key: "google_map_1" | "google_map_2") => (
@@ -181,9 +218,15 @@ export default function TrainingTablePreSales({
       title="Google Map Questions"
       aria-label="Google Map Questions"
       onClick={() => setMapModule(key)}
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-green-800 shadow-sm ring-1 ring-green-300 transition hover:bg-green-50"
+      className="flex flex-col items-center justify-center gap-1 shrink-0 text-green-800 transition hover:text-green-900"
     >
-      <MapPin size={16} />
+      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-green-300 hover:bg-green-50">
+        <MapPin size={16} />
+      </span>
+
+      <span className="text-[10px] font-bold leading-none text-slate-600">
+        Google Map Test
+      </span>
     </button>
   );
 
@@ -283,6 +326,7 @@ export default function TrainingTablePreSales({
 
           <tbody>
             {/* ───────── DAY 1 ───────── */}
+            {/* ───────── DAY 1 ───────── */}
             <tr>
               {dayCell(1)}
 
@@ -299,7 +343,6 @@ export default function TrainingTablePreSales({
                       Training Program Print
                     </div>
                   </div>
-                  {videoBtn("joining")}
                 </Pill>
               </Cell>
 
@@ -311,6 +354,7 @@ export default function TrainingTablePreSales({
                   <span className="text-lg font-bold text-purple-800">
                     Company Introduction
                   </span>
+                  {videoBtn("joining")}
                   {showAnswerBtn(1)}
                 </Pill>
               </Cell>
@@ -362,8 +406,9 @@ export default function TrainingTablePreSales({
                   <span className="text-center text-base font-extrabold leading-7 text-slate-800">
                     Typing Tutor
                   </span>
-                  {typingBtn(2)}
-                  {typingInfoBtn(2)}
+                  {typingTutorBtn()}
+                  {typingInfoBtn(5)}
+                  {typingBtn(5)}
                 </Pill>
 
                 <Pill tone="green" className="h-full m-2 gap-3">
@@ -474,8 +519,9 @@ export default function TrainingTablePreSales({
                   <span className="text-center text-base font-extrabold leading-7 text-slate-800">
                     Typing Tutor
                   </span>
-                  {typingBtn(5)}
+                  {typingTutorBtn()}
                   {typingInfoBtn(5)}
+                  {typingBtn(5)}
                 </Pill>
 
                 <Pill tone="green" className="h-full m-2 gap-3">
@@ -539,8 +585,9 @@ export default function TrainingTablePreSales({
                   </div>
 
                   <span className="text-xs font-bold">
-                    (Listen to Recorded Conversations, Evaluate Key Details, and
-                    Raise Relevant Questions.)
+                    (Listen to Recorded Conversations, Evaluate Key Details,
+                    <br />
+                    and Raise Relevant Questions.)
                   </span>
                 </Pill>
               </Cell>
@@ -572,12 +619,20 @@ export default function TrainingTablePreSales({
 
                     <span className="text-xl font-extrabold">
                       Script
-                      <span className="ml-1 text-sm font-semibold">
-                        (Doc + Audio)
-                      </span>
+                      <span className="ml-1 text-sm font-semibold"></span>
                     </span>
 
                     {videoBtn("ps_script")}
+
+                    <a
+                      href="YOUR_DOCS_LINK_HERE"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-yellow-600 px-3 py-1.5 text-sm font-bold text-white shadow hover:bg-blue-700 transition-colors"
+                    >
+                      <FileText size={16} />
+                      Docs
+                    </a>
                   </div>
 
                   <span className="text-xs font-bold text-slate-700">
@@ -637,9 +692,11 @@ export default function TrainingTablePreSales({
                 <TrainerBadge name="RENU" />
                 <Pill tone="red" className="flex-col">
                   <span className="text-lg font-extrabold">
+                    Rules - Reports - Assign{" "}
+                  </span>
+                  <span className="text-xs font-bold">
                     Start with Small City
                   </span>
-                  <span className="text-xs font-bold">(PUN)</span>
                 </Pill>
               </Cell>
               <td
@@ -768,7 +825,7 @@ export default function TrainingTablePreSales({
               <div className="aspect-video w-full">
                 <iframe
                   className="h-full w-full"
-                  src={`${GOOGLE_MAP_VIDEO_URL}?autoplay=1&rel=0`}
+                  src={`${GOOGLE_MAP_VIDEO_URL}&autoplay=1&rel=0`}
                   title="Google Maps Training Video"
                   allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
                   allowFullScreen
@@ -779,11 +836,23 @@ export default function TrainingTablePreSales({
           document.body,
         )}
 
-      {/* TYPING TEST MODAL (Typing Info button ka popup) */}
+      {/* TYPING TEST MODAL (Typing Info button ka popup) + score auto save */}
       <TypingTestModal
         open={typingInfoDay !== null}
         onClose={() => setTypingInfoDay(null)}
         day={typingInfoDay}
+        onComplete={async (r) => {
+          if (typingInfoDay === null) return;
+          await dispatch(
+            saveMyTypingResult({
+              subDepartment,
+              trainingDay: typingInfoDay,
+              wpm: r.wpm,
+              accuracy: r.accuracy,
+              durationSeconds: r.durationSeconds,
+            }),
+          ).unwrap();
+        }}
       />
 
       {/* QUERY MODAL: ek hi baar, root me */}
