@@ -18,11 +18,6 @@ type Props = {
 
 type QuestionItem = { id: number | string | null; text: string };
 
-const TITLE = {
-  google_map_1: "Google Map 1",
-  google_map_2: "Google Map 2",
-};
-
 // Saved answers ko questions ke hisaab se match karo (id se, nahi to text se)
 const mapAnswersToQuestions = (
   questions: QuestionItem[],
@@ -49,7 +44,7 @@ export default function GoogleMapQuestionsModal({
   const dispatch = useAppDispatch();
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
   const [answers, setAnswers] = useState<string[]>([]);
-  const [hasSaved, setHasSaved] = useState(false); // pehle se answer submit hai?
+  const [hasSaved, setHasSaved] = useState(false); // pehle se submit ho chuka hai?
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
@@ -112,12 +107,15 @@ export default function GoogleMapQuestionsModal({
   if (!open || !moduleKey) return null;
 
   const setAnswer = (index: number, value: string) => {
+    if (hasSaved) return; // submit ke baad change nahi
     setAnswers((prev) => prev.map((a, i) => (i === index ? value : a)));
     setJustSaved(false);
     setError("");
   };
 
   const handleSubmit = async () => {
+    if (hasSaved) return; // ek baar submit ke baad dobara nahi
+
     const payload = questions
       .map((q, i) => ({
         questionId: q.id,
@@ -170,13 +168,20 @@ export default function GoogleMapQuestionsModal({
       >
         {/* HEADER */}
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 text-green-700">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-green-50 text-green-700">
               <MapPin size={20} />
             </div>
-            <h3 className="text-lg font-extrabold text-slate-900">
-              {TITLE[moduleKey]} – Questions
-            </h3>
+
+            <div className="flex flex-col gap-1">
+              <h3 className="text-lg font-extrabold text-slate-900">
+                Google Map Practice
+              </h3>
+
+              <p className="text-sm font-semibold text-slate-400">
+                Please share the screenshot on WhatsApp in the training group.
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -198,14 +203,16 @@ export default function GoogleMapQuestionsModal({
             </div>
           ) : questions.length === 0 ? (
             <p className="py-10 text-center text-sm font-semibold text-slate-400">
-              Is Google Map ke liye abhi koi question add nahi hai.
+              There are currently no questions added for this Google Map test.
             </p>
           ) : (
             <>
-              {justSaved && (
+              {hasSaved && (
                 <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm font-bold text-green-700">
                   <CheckCircle2 size={18} />
-                  Answers submit ho gaye!
+                  {justSaved
+                    ? "Answers submitted!"
+                    : "Your answers have been submitted successfully. You can no longer make any changes."}
                 </div>
               )}
 
@@ -226,10 +233,11 @@ export default function GoogleMapQuestionsModal({
                   <textarea
                     value={answers[i] ?? ""}
                     onChange={(e) => setAnswer(i, e.target.value)}
-                    disabled={submitting}
+                    disabled={submitting || hasSaved}
+                    readOnly={hasSaved}
                     rows={3}
                     placeholder="Apna answer yahan likhein..."
-                    className="mt-3 w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-slate-100"
+                    className="mt-3 w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-slate-100 disabled:text-slate-700"
                   />
                 </div>
               ))}
@@ -252,27 +260,25 @@ export default function GoogleMapQuestionsModal({
             >
               Close
             </button>
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={submitting}
-              className="flex items-center gap-2 rounded-lg bg-green-600 px-5 py-2 text-sm font-bold text-white hover:bg-green-700 disabled:opacity-60"
-            >
-              {submitting ? (
-                <Loader2 size={16} className="animate-spin" />
-              ) : (
-                <Send size={16} />
-              )}
-              {submitting
-                ? "Submitting..."
-                : hasSaved
-                  ? "Update Answers"
-                  : "Submit"}
-            </button>
+
+            {!hasSaved && (
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={submitting}
+                className="flex items-center gap-2 rounded-lg bg-green-600 px-5 py-2 text-sm font-bold text-white hover:bg-green-700 disabled:opacity-60"
+              >
+                {submitting ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <Send size={16} />
+                )}
+                {submitting ? "Submitting..." : "Submit"}
+              </button>
+            )}
           </div>
         )}
       </div>
     </div>
   );
 }
-                                                                                                                                                                   

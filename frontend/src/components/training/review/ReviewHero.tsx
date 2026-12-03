@@ -25,7 +25,7 @@ export default function ReviewHero({
         Training Completed Successfully!
       </h3>
       <p className="mt-1 text-sm text-slate-500">
-        Aapka feedback hume training behtar banane me madad karta hai.
+        Your feedback helps us improve our training.
       </p>
 
       {alreadySaved && (

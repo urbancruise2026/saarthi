@@ -3,17 +3,24 @@ import {
   addTypingScores,
   fetchTypingScores,
   deleteTypingScore,
+  saveMyTypingScore,
   type SavedTypingEntry,
   type FetchTypingParams,
+  type SaveMyTypingPayload,
 } from "./trainingTypingApi";
 
 type SubmitPayload = Parameters<typeof addTypingScores>[0];
 
 interface TypingState {
-  // submit
+  // submit (HR manual entry)
   saving: boolean;
   saveError: string | null;
   savedCount: number;
+
+  // auto save (employee ka typing test result)
+  autoSaving: boolean;
+  autoSaveError: string | null;
+  lastAutoSaved: { score: number; accuracy: number } | null;
 
   // fetch
   scores: SavedTypingEntry[];
@@ -30,6 +37,10 @@ const initialState: TypingState = {
   saveError: null,
   savedCount: 0,
 
+  autoSaving: false,
+  autoSaveError: null,
+  lastAutoSaved: null,
+
   scores: [],
   fetching: false,
   fetchError: null,
@@ -41,7 +52,7 @@ const initialState: TypingState = {
 const getErrorMessage = (err: any, fallback: string) =>
   err?.response?.data?.message || err?.message || fallback;
 
-// Scores submit
+// Scores submit (manual)
 export const submitTypingScores = createAsyncThunk<
   { count: number },
   SubmitPayload,
@@ -55,6 +66,19 @@ export const submitTypingScores = createAsyncThunk<
     return rejectWithValue(
       getErrorMessage(err, "Failed to save typing scores"),
     );
+  }
+});
+
+// Employee ka typing test score automatic save
+export const saveMyTypingResult = createAsyncThunk<
+  { score: number; accuracy: number },
+  SaveMyTypingPayload,
+  { rejectValue: string }
+>("typing/saveMine", async (payload, { rejectWithValue }) => {
+  try {
+    return await saveMyTypingScore(payload);
+  } catch (err: any) {
+    return rejectWithValue(getErrorMessage(err, "Failed to save typing score"));
   }
 });
 
@@ -96,6 +120,12 @@ const typingSlice = createSlice({
       state.saveError = null;
       state.savedCount = 0;
     },
+    // auto save ka state reset (naya test shuru hone par)
+    resetMyTypingSave: (state) => {
+      state.autoSaving = false;
+      state.autoSaveError = null;
+      state.lastAutoSaved = null;
+    },
     // popup band hone par purana data saaf
     clearTypingScores: (state) => {
       state.scores = [];
@@ -111,11 +141,25 @@ const typingSlice = createSlice({
       })
       .addCase(submitTypingScores.fulfilled, (state, action) => {
         state.saving = false;
-        state.savedCount = action.payload?.count ?? 0; // 👈 safe
+        state.savedCount = action.payload?.count ?? 0;
       })
       .addCase(submitTypingScores.rejected, (state, action) => {
         state.saving = false;
         state.saveError = action.payload ?? "Something went wrong";
+      })
+
+      // auto save
+      .addCase(saveMyTypingResult.pending, (state) => {
+        state.autoSaving = true;
+        state.autoSaveError = null;
+      })
+      .addCase(saveMyTypingResult.fulfilled, (state, action) => {
+        state.autoSaving = false;
+        state.lastAutoSaved = action.payload;
+      })
+      .addCase(saveMyTypingResult.rejected, (state, action) => {
+        state.autoSaving = false;
+        state.autoSaveError = action.payload ?? "Something went wrong";
       })
 
       // fetch
@@ -150,5 +194,6 @@ const typingSlice = createSlice({
   },
 });
 
-export const { resetTypingSave, clearTypingScores } = typingSlice.actions;
+export const { resetTypingSave, resetMyTypingSave, clearTypingScores } =
+  typingSlice.actions;
 export default typingSlice.reducer;

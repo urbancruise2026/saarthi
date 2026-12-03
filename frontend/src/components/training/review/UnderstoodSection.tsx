@@ -11,7 +11,8 @@ export default function UnderstoodSection({
   return (
     <div>
       <p className="mb-2 text-sm font-semibold text-slate-700">
-        Kya aaj ka module samajh aaya? <span className="text-red-500">*</span>
+        Did you understand today's module?{" "}
+        <span className="text-red-500">*</span>
       </p>
 
       <div className="grid grid-cols-2 gap-3">
@@ -25,7 +26,7 @@ export default function UnderstoodSection({
           }`}
         >
           <CheckCircle2 size={18} />
-          Haan, samajh aaya
+          Yes, I understood
         </button>
 
         <button
@@ -37,8 +38,7 @@ export default function UnderstoodSection({
               : "border-slate-300 text-slate-600 hover:border-red-400"
           }`}
         >
-          <XCircle size={18} />
-          Nahi aaya
+          <XCircle size={18} /> No, I didn't understand.
         </button>
       </div>
     </div>

@@ -64,6 +64,8 @@ interface TrainingMapQueryState {
   fetching: boolean;
   fetchError: string | null;
   questions: ModuleQuestion[];
+  // module wise questions (google_map_1 / google_map_2 alag-alag)
+  questionsByModule: Record<string, ModuleQuestion[]>;
 
   saving: boolean;
   saveError: string | null;
@@ -77,6 +79,8 @@ interface TrainingMapQueryState {
   fetchAnswersError: string | null;
 
   allAnswers: SavedMapAnswer[];
+  // module wise saare employees ke answers
+  allAnswersByModule: Record<string, SavedMapAnswer[]>;
   fetchingAll: boolean;
   fetchAllError: string | null;
 }
@@ -85,6 +89,7 @@ const initialState: TrainingMapQueryState = {
   fetching: false,
   fetchError: null,
   questions: [],
+  questionsByModule: {},
 
   saving: false,
   saveError: null,
@@ -98,6 +103,7 @@ const initialState: TrainingMapQueryState = {
   fetchAnswersError: null,
 
   allAnswers: [],
+  allAnswersByModule: {},
   fetchingAll: false,
   fetchAllError: null,
 };
@@ -187,6 +193,7 @@ const trainingMapQuerySlice = createSlice({
       state.fetching = false;
       state.fetchError = null;
       state.questions = [];
+      state.questionsByModule = {};
       state.saving = false;
       state.saveError = null;
     },
@@ -198,6 +205,7 @@ const trainingMapQuerySlice = createSlice({
     clearMapAnswers: (state) => {
       state.answers = [];
       state.allAnswers = [];
+      state.allAnswersByModule = {};
       state.fetchAnswersError = null;
       state.fetchAllError = null;
     },
@@ -212,6 +220,8 @@ const trainingMapQuerySlice = createSlice({
       .addCase(getModuleQuestions.fulfilled, (state, action) => {
         state.fetching = false;
         state.questions = action.payload ?? [];
+        state.questionsByModule[action.meta.arg.moduleKey] =
+          action.payload ?? [];
       })
       .addCase(getModuleQuestions.rejected, (state, action) => {
         state.fetching = false;
@@ -267,6 +277,8 @@ const trainingMapQuerySlice = createSlice({
       .addCase(getAllMapAnswers.fulfilled, (state, action) => {
         state.fetchingAll = false;
         state.allAnswers = action.payload ?? [];
+        state.allAnswersByModule[action.meta.arg.moduleKey] =
+          action.payload ?? [];
       })
       .addCase(getAllMapAnswers.rejected, (state, action) => {
         state.fetchingAll = false;

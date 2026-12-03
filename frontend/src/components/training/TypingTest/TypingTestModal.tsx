@@ -2,17 +2,27 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
+export type TypingResult = {
+  wpm: number; // words per minute (database me score column me jaata hai)
+  accuracy: number; // percent
+  correctChars: number;
+  typedChars: number;
+  durationSeconds: number; // kitne seconds type kiya
+};
+
 type Props = {
   open: boolean;
   onClose: () => void;
   day: number | null;
+  // test khatam hote hi ek baar call hota hai (yahan se WPM + accuracy DB me save hoga)
+  onComplete?: (result: TypingResult) => Promise<unknown> | void;
 };
 
-const TEST_SECONDS = 60;
-const WORD_COUNT = 60;
-const CAPITAL_CHANCE = 0.2; // beech ke words me capital aane ka chance (0.2 = 20%)
+const TEST_SECONDS = 5 * 60; // 5 minute
+const WORD_COUNT = 350; // 5 min ke liye lamba text
+const CAPITAL_CHANCE = 0.2; // beech ke words me capital aane ka chance
 
-// Random text banane ke liye words ki list (sab lowercase me rakho, capital code khud lagayega)
+// Random text banane ke liye words (sab lowercase, capital code khud lagayega)
 const WORDS = [
   "time",
   "people",
@@ -232,13 +242,26 @@ const generateText = (count = WORD_COUNT) => {
   return out.join(" ");
 };
 
-export default function TypingTestModal({ open, onClose, day }: Props) {
+const formatTime = (s: number) =>
+  `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+type SaveStatus = "idle" | "saving" | "saved" | "error";
+
+export default function TypingTestModal({
+  open,
+  onClose,
+  day,
+  onComplete,
+}: Props) {
   const [text, setText] = useState(() => generateText());
   const [typed, setTyped] = useState("");
   const [timeLeft, setTimeLeft] = useState(TEST_SECONDS);
   const [started, setStarted] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const cursorRef = useRef<HTMLSpanElement>(null);
+  const savedRef = useRef(false); // ek test ka score sirf ek baar auto save ho
 
   const reset = () => {
     setText(generateText()); // har baar naya random text
@@ -246,29 +269,30 @@ export default function TypingTestModal({ open, onClose, day }: Props) {
     setTimeLeft(TEST_SECONDS);
     setStarted(false);
     setFinished(false);
+    setSaveStatus("idle");
+    savedRef.current = false;
     setTimeout(() => inputRef.current?.focus(), 50);
   };
 
   // modal khulte hi reset
   useEffect(() => {
     if (open) reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // timer
+  // timer: har second 1 kam
   useEffect(() => {
     if (!started || finished) return;
     const id = setInterval(() => {
-      setTimeLeft((t) => {
-        if (t <= 1) {
-          clearInterval(id);
-          setFinished(true);
-          return 0;
-        }
-        return t - 1;
-      });
+      setTimeLeft((t) => (t > 0 ? t - 1 : 0));
     }, 1000);
     return () => clearInterval(id);
   }, [started, finished]);
+
+  // time 0 hote hi test khatam
+  useEffect(() => {
+    if (started && !finished && timeLeft === 0) setFinished(true);
+  }, [started, finished, timeLeft]);
 
   // Esc se close
   useEffect(() => {
@@ -278,6 +302,11 @@ export default function TypingTestModal({ open, onClose, day }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  // lamba text hai, isliye cursor wala letter hamesha dikhta rahe
+  useEffect(() => {
+    cursorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [typed.length]);
+
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     if (finished) return;
     if (!started) setStarted(true);
@@ -286,19 +315,44 @@ export default function TypingTestModal({ open, onClose, day }: Props) {
     if (value.length === text.length) setFinished(true);
   };
 
-  // result calculate
+  // result calculate: WPM = (sahi characters / 5) / minutes
   const stats = useMemo(() => {
     let correct = 0;
     for (let i = 0; i < typed.length; i++) {
       if (typed[i] === text[i]) correct++;
     }
-    const elapsed = TEST_SECONDS - timeLeft || 1;
+    const elapsed = Math.max(TEST_SECONDS - timeLeft, 1);
     const wpm = Math.round(correct / 5 / (elapsed / 60));
     const accuracy = typed.length
       ? Math.round((correct / typed.length) * 100)
       : 100;
-    return { wpm, accuracy, correct };
+    return { wpm, accuracy, correct, typedChars: typed.length, elapsed };
   }, [typed, timeLeft, text]);
+
+  const save = () => {
+    if (!onComplete) return;
+    setSaveStatus("saving");
+    Promise.resolve(
+      onComplete({
+        wpm: stats.wpm,
+        accuracy: stats.accuracy,
+        correctChars: stats.correct,
+        typedChars: stats.typedChars,
+        durationSeconds: stats.elapsed,
+      }),
+    )
+      .then(() => setSaveStatus("saved"))
+      .catch(() => setSaveStatus("error"));
+  };
+
+  // test khatam -> WPM + accuracy automatic save (sirf ek baar)
+  useEffect(() => {
+    if (!finished || savedRef.current || !onComplete) return;
+    if (stats.typedChars === 0) return;
+    savedRef.current = true;
+    save();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finished]);
 
   if (!open) return null;
 
@@ -312,15 +366,13 @@ export default function TypingTestModal({ open, onClose, day }: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-4 text-center text-3xl font-black italic text-white">
-          1 Minute Typing Test {day ? `(Day ${day})` : ""}
+          5 Minute Typing Test {day ? `(Day ${day})` : ""}
         </h2>
 
         <div className="border border-cyan-300/60 bg-slate-500/60 p-6">
           {/* top bar */}
           <div className="mb-4 flex items-center justify-between text-cyan-300">
-            <span className="text-lg font-bold">
-              0:{String(timeLeft).padStart(2, "0")}
-            </span>
+            <span className="text-lg font-bold">{formatTime(timeLeft)}</span>
             <button
               type="button"
               onClick={onClose}
@@ -345,7 +397,11 @@ export default function TypingTestModal({ open, onClose, day }: Props) {
                     cls = "border-l-2 border-cyan-300 text-white";
                   }
                   return (
-                    <span key={i} className={cls}>
+                    <span
+                      key={i}
+                      ref={i === typed.length ? cursorRef : undefined}
+                      className={cls}
+                    >
                       {ch}
                     </span>
                   );
@@ -373,6 +429,35 @@ export default function TypingTestModal({ open, onClose, day }: Props) {
               <div className="mt-3 text-2xl font-bold">
                 Accuracy: {stats.accuracy}%
               </div>
+
+              {/* save status */}
+              {onComplete && (
+                <div className="mt-4 text-base font-semibold">
+                  {saveStatus === "saving" && (
+                    <span className="text-slate-200">
+                      Score save ho raha hai...
+                    </span>
+                  )}
+                  {saveStatus === "saved" && (
+                    <span className="text-green-300">
+                      ✅ Score save ho gaya
+                    </span>
+                  )}
+                  {saveStatus === "error" && (
+                    <span className="text-red-300">
+                      ❌ Score save nahi hua.{" "}
+                      <button
+                        type="button"
+                        onClick={save}
+                        className="underline hover:text-white"
+                      >
+                        Dobara try karo
+                      </button>
+                    </span>
+                  )}
+                </div>
+              )}
+
               <div className="mx-auto mt-6 max-w-md rounded-lg border border-amber-300/60 bg-amber-400/20 px-4 py-3 text-base font-semibold text-amber-200">
                 📸 Please share this screenshot with HR.
               </div>

@@ -12,9 +12,13 @@ import {
 // apne path ke hisaab se badal lena
 import {
   fetchBatchStaff,
+  fetchBatches,
+  fetchBatchEmployees,
   createBatch,
+  updateBatch,
   clearBatchError,
 } from "@/redux/features/TrainingBatch/TrainingBatchSlice";
+import type { Batch } from "@/redux/features/TrainingBatch/TrainingBatchApi";
 import type { Department, SubDepartment } from "./types";
 
 export type BatchEmployee = {
@@ -22,15 +26,20 @@ export type BatchEmployee = {
   name: string;
 };
 
+type Mode = "create" | "update";
+
 type Props = {
   open?: boolean;
   department: Department;
   subDepartment: SubDepartment;
+  initialMode?: Mode;
   onClose: () => void;
   onCreated?: () => void; // batch ban jaane ke baad (optional)
+  onUpdated?: () => void; // batch update hone ke baad (optional)
 };
 
 const EMPTY: BatchEmployee[] = [];
+const EMPTY_BATCHES: Batch[] = [];
 
 const selectClass =
   "h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white px-3 pr-8 text-sm font-semibold text-slate-800 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:bg-slate-100";
@@ -39,8 +48,10 @@ export default function BatchIdEmployee({
   open = true,
   department: defaultDepartment,
   subDepartment: defaultSubDepartment,
+  initialMode = "create",
   onClose,
   onCreated,
+  onUpdated,
 }: Props) {
   const dispatch = useDispatch<any>();
 
@@ -49,24 +60,49 @@ export default function BatchIdEmployee({
   const staffOptions: BatchEmployee[] = Array.isArray(batchState?.staffOptions)
     ? batchState.staffOptions
     : EMPTY;
+  const batches: Batch[] = Array.isArray(batchState?.batches)
+    ? batchState.batches
+    : EMPTY_BATCHES;
   const loadingStaff: boolean = batchState?.loadingStaff ?? false;
   const creating: boolean = batchState?.creating ?? false;
+  const updating: boolean = batchState?.updating ?? false;
 
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [department, setDepartment] = useState<Department>(defaultDepartment);
   const [subDepartment, setSubDepartment] =
     useState<SubDepartment>(defaultSubDepartment);
   const [batchName, setBatchName] = useState("");
   const [selected, setSelected] = useState<BatchEmployee[]>([]);
+  const [selectedBatchId, setSelectedBatchId] = useState(""); // update tab: kaunsa batch (id as string)
+  const [loadingEmployees, setLoadingEmployees] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // uc_staff_profile ki list (slice se)
+  const isUpdate = mode === "update";
+  const saving = isUpdate ? updating : creating;
+  // update tab me batch select hone se pehle form disabled rahega
+  const formLocked = isUpdate && !selectedBatchId;
+
+  const resetForm = () => {
+    setDepartment(defaultDepartment);
+    setSubDepartment(defaultSubDepartment);
+    setBatchName("");
+    setSelected([]);
+    setSelectedBatchId("");
+    setSearch("");
+    setDropdownOpen(false);
+  };
+
+  // modal khulte hi: staff + batches load, form reset
   useEffect(() => {
     if (!open) return;
     setError("");
+    setMode(initialMode);
+    resetForm();
     dispatch(clearBatchError());
+
     dispatch(fetchBatchStaff())
       .unwrap()
       .catch((e: any) =>
@@ -74,6 +110,15 @@ export default function BatchIdEmployee({
           typeof e === "string" ? e : e?.message || "Staff load nahi hua.",
         ),
       );
+
+    dispatch(fetchBatches())
+      .unwrap()
+      .catch((e: any) =>
+        setError(
+          typeof e === "string" ? e : e?.message || "Batches load nahi hue.",
+        ),
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, dispatch]);
 
   // dropdown ke bahar click karne par band
@@ -111,35 +156,93 @@ export default function BatchIdEmployee({
   const removeEmployee = (id: string | number) =>
     setSelected((prev) => prev.filter((e) => e.id !== id));
 
+  // tab switch
+  const switchMode = (next: Mode) => {
+    if (next === mode) return;
+    setMode(next);
+    setError("");
+    resetForm();
+  };
+
+  // update tab: batch select hote hi uski values + employees form me bharo
+  const handleSelectBatch = async (value: string) => {
+    setSelectedBatchId(value);
+    setError("");
+
+    if (!value) {
+      resetForm();
+      return;
+    }
+
+    const b = batches.find((x) => String(x.id) === value);
+    if (!b) return;
+
+    setDepartment(b.department as Department);
+    setSubDepartment(b.subDepartment as SubDepartment);
+    setBatchName(b.batchName);
+    setSelected([]);
+
+    try {
+      setLoadingEmployees(true);
+      const list = await dispatch(fetchBatchEmployees(b.id)).unwrap();
+      setSelected(list);
+    } catch (e: any) {
+      setError(
+        typeof e === "string" ? e : e?.message || "Employees load nahi hue.",
+      );
+    } finally {
+      setLoadingEmployees(false);
+    }
+  };
+
   const handleSubmit = async () => {
+    if (isUpdate && !selectedBatchId) return setError("Batch select karo.");
     if (!department) return setError("Department select karo.");
     if (!subDepartment) return setError("Sub Department select karo.");
     if (!batchName.trim()) return setError("Batch Name daalo.");
     if (selected.length === 0)
       return setError("Kam se kam ek employee select karo.");
 
+    const payload = {
+      department,
+      subDepartment,
+      batchName: batchName.trim(),
+      staffIds: selected.map((e) => e.id),
+    };
+
     try {
       setError("");
-      await dispatch(
-        createBatch({
-          department,
-          subDepartment,
-          batchName: batchName.trim(),
-          staffIds: selected.map((e) => e.id),
-        }),
-      ).unwrap();
 
-      onCreated?.();
+      if (isUpdate) {
+        await dispatch(
+          updateBatch({ id: Number(selectedBatchId), payload }),
+        ).unwrap();
+        onUpdated?.();
+      } else {
+        await dispatch(createBatch(payload)).unwrap();
+        onCreated?.();
+      }
+
       onClose();
     } catch (e: any) {
       // unwrap() rejectWithValue ka string deta hai
       setError(
         typeof e === "string"
           ? e
-          : e?.message || "Batch create nahi ho paya, dobara try karo.",
+          : e?.message ||
+              (isUpdate
+                ? "Batch update nahi ho paya, dobara try karo."
+                : "Batch create nahi ho paya, dobara try karo."),
       );
     }
   };
+
+  const tabClass = (active: boolean) =>
+    `flex-1 rounded-lg px-4 py-2 text-sm font-bold transition ${
+      active
+        ? "bg-white text-indigo-700 shadow-sm"
+        : "text-slate-500 hover:text-slate-700"
+    }`;
 
   return (
     <div
@@ -157,9 +260,13 @@ export default function BatchIdEmployee({
               <Layers size={20} className="text-indigo-700" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Create Batch</h2>
+              <h2 className="text-lg font-bold text-slate-900">
+                {isUpdate ? "Update Batch" : "Create Batch"}
+              </h2>
               <p className="text-xs text-slate-500">
-                Batch ID apne aap banega (UC-Batch-01, 02...)
+                {isUpdate
+                  ? "Batch select karo, fir details ya employees badlo"
+                  : "Batch ID apne aap banega (UC-Batch-01, 02...)"}
               </p>
             </div>
           </div>
@@ -172,8 +279,57 @@ export default function BatchIdEmployee({
           </button>
         </div>
 
+        {/* TABS */}
+        <div className="px-5 pt-4">
+          <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => switchMode("create")}
+              className={tabClass(mode === "create")}
+            >
+              Create Batch
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode("update")}
+              className={tabClass(mode === "update")}
+            >
+              Update Batch
+            </button>
+          </div>
+        </div>
+
         {/* BODY */}
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          {/* SELECT BATCH (sirf update tab me) */}
+          {isUpdate && (
+            <div>
+              <label className="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800">
+                <Layers size={16} className="text-indigo-700" />
+                Select Batch
+              </label>
+              <div className="relative">
+                <select
+                  value={selectedBatchId}
+                  onChange={(e) => handleSelectBatch(e.target.value)}
+                  className={selectClass}
+                >
+                  <option value="">Select Batch</option>
+                  {batches.map((b) => (
+                    <option key={b.id} value={String(b.id)}>
+                      {b.batchId}
+                      {b.batchName ? ` (${b.batchName})` : ""}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  size={14}
+                  className="pointer-events-none absolute right-2.5 top-3 text-slate-500"
+                />
+              </div>
+            </div>
+          )}
+
           {/* DEPARTMENT */}
           <div>
             <label className="mb-1 flex items-center gap-2 text-sm font-bold text-slate-800">
@@ -183,6 +339,7 @@ export default function BatchIdEmployee({
             <div className="relative">
               <select
                 value={department}
+                disabled={formLocked}
                 onChange={(e) => {
                   setDepartment(e.target.value as Department);
                   setSubDepartment("");
@@ -208,7 +365,7 @@ export default function BatchIdEmployee({
             <div className="relative">
               <select
                 value={subDepartment}
-                disabled={!department}
+                disabled={!department || formLocked}
                 onChange={(e) =>
                   setSubDepartment(e.target.value as SubDepartment)
                 }
@@ -236,9 +393,10 @@ export default function BatchIdEmployee({
             </label>
             <input
               value={batchName}
+              disabled={formLocked}
               onChange={(e) => setBatchName(e.target.value)}
               placeholder="e.g. January Pre-Sales Batch"
-              className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100"
+              className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:bg-slate-100"
             />
           </div>
 
@@ -251,16 +409,17 @@ export default function BatchIdEmployee({
             <div className="relative">
               <button
                 type="button"
+                disabled={formLocked}
                 onClick={() => setDropdownOpen((v) => !v)}
-                className="flex h-10 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100"
+                className="flex h-10 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:bg-slate-100"
               >
                 <span
                   className={
                     selected.length ? "font-semibold" : "text-slate-500"
                   }
                 >
-                  {loadingStaff
-                    ? "Staff load ho raha hai..."
+                  {loadingStaff || loadingEmployees
+                    ? "Load ho raha hai..."
                     : selected.length
                       ? `${selected.length} employee selected`
                       : "Select Employees"}
@@ -268,7 +427,7 @@ export default function BatchIdEmployee({
                 <ChevronDown size={14} className="text-slate-500" />
               </button>
 
-              {dropdownOpen && (
+              {dropdownOpen && !formLocked && (
                 <div className="absolute left-0 right-0 top-11 z-10 rounded-lg border border-slate-200 bg-white shadow-lg">
                   <div className="relative border-b border-slate-100 p-2">
                     <Search
@@ -352,10 +511,16 @@ export default function BatchIdEmployee({
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={creating}
+            disabled={saving || loadingEmployees || formLocked}
             className="h-10 rounded-lg bg-indigo-600 px-5 text-sm font-bold text-white transition hover:bg-indigo-700 disabled:opacity-60"
           >
-            {creating ? "Creating..." : "Create Batch"}
+            {saving
+              ? isUpdate
+                ? "Updating..."
+                : "Creating..."
+              : isUpdate
+                ? "Update Batch"
+                : "Create Batch"}
           </button>
         </div>
       </div>

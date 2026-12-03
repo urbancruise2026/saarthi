@@ -8,8 +8,10 @@ import {
 
 const ALLOWED_MODULES = ["google_map_1", "google_map_2"];
 
-// TEMP: auth lagne tak. Auth lagne ke baad isse hata dena
-const getEmployeeId = (req) => req.user?.id ?? 1;
+const getEmployeeId = (req) => {
+  const id = Number(req.user?.staffId ?? req.user?.id);
+  return Number.isInteger(id) && id > 0 ? id : null;
+};
 
 /* ---------- QUESTIONS ---------- */
 export const fetchQuestions = async (req, res) => {
@@ -69,7 +71,11 @@ export const saveQuestions = async (req, res) => {
 export const submitMapAnswers = async (req, res) => {
   try {
     const { department, subDepartment, moduleKey, answers } = req.body;
+
     const employeeId = getEmployeeId(req);
+    if (!employeeId) {
+      return res.status(401).json({ success: false, message: "Unauthorized" });
+    }
 
     if (!department || !subDepartment) {
       return res.status(400).json({
@@ -103,6 +109,19 @@ export const submitMapAnswers = async (req, res) => {
         .status(400)
         .json({ success: false, message: "Kam se kam 1 answer likhein." });
     }
+    // Ek baar submit ho gaya to dobara allowed nahi
+    const alreadySubmitted = await hasSubmittedMapAnswers({
+      employeeId,
+      department,
+      subDepartment,
+      moduleKey,
+    });
+    if (alreadySubmitted) {
+      return res.status(409).json({
+        success: false,
+        message: "Aapne is module ke answers pehle hi submit kar diye hain.",
+      });
+    }
 
     const data = await createMapAnswers({
       employeeId,
@@ -119,9 +138,15 @@ export const submitMapAnswers = async (req, res) => {
   }
 };
 
+// Login employee ke apne latest answers
 export const fetchMyMapAnswers = async (req, res) => {
   try {
     const { department, subDepartment, moduleKey } = req.query;
+
+    const employeeId = getEmployeeId(req);
+    if (!employeeId) {
+      return res.status(401).json({ success: false, message: "Unauthorized" });
+    }
 
     if (!department || !subDepartment || !moduleKey) {
       return res
@@ -130,7 +155,7 @@ export const fetchMyMapAnswers = async (req, res) => {
     }
 
     const data = await getMapAnswers({
-      employeeId: getEmployeeId(req),
+      employeeId,
       department,
       subDepartment,
       moduleKey,
@@ -142,6 +167,7 @@ export const fetchMyMapAnswers = async (req, res) => {
   }
 };
 
+// Saare employees ke latest answers (tracking page ke liye)
 export const fetchAllMapAnswers = async (req, res) => {
   try {
     const { department, subDepartment, moduleKey } = req.query;

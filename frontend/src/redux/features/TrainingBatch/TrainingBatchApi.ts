@@ -87,6 +87,18 @@ export const getMyBatch = async (
   const b = response.data.data;
   return { ...b, employeesCount: Number(b.employeesCount ?? 0) };
 };
+
+export const updateBatchApi = async (
+  id: number,
+  payload: CreateBatchPayload,
+): Promise<Batch> => {
+  const response = await axiosInstance.put(`${BASE_URL}/${id}`, payload);
+  if (!response.data.success || !response.data.data) {
+    throw new Error(response.data.message || "Failed to update batch");
+  }
+  return normalize(response.data.data);
+};
+
 // Ek batch ke saare employees
 export const getEmployeesByBatch = async (
   batchPk: number,
