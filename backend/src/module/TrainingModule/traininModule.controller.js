@@ -38,6 +38,10 @@ const MAX_PPT_SIZE = 20 * 1024 * 1024; // 20 MB (Cloudinary raw files ki limit)
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+// Training ki saari files (video + PPT) is Cloudinary account par jayengi
+// "training" -> CLOUDINARY_*_01 (.env)
+const TRAINING_ACCOUNT = "training";
+
 const cleanTempFile = (file) => {
   if (file?.path && fs.existsSync(file.path)) fs.unlinkSync(file.path);
 };
@@ -94,6 +98,7 @@ const uploadTrainingModule = asyncHandler(async (req, res) => {
 
   // Video -> "video", PPT -> "raw" (Cloudinary me documents raw hote hain)
   const uploaded = await uploadOnCloudinary(file.path, {
+    account: TRAINING_ACCOUNT,
     folder: `hrms/training/${department}/${subDepartment}/${moduleKey}`,
     resourceType: fileType === "video" ? "video" : "raw",
     extra:
@@ -113,13 +118,14 @@ const uploadTrainingModule = asyncHandler(async (req, res) => {
       fileName: file.originalname,
       fileUrl: uploaded.secure_url,
       publicId: uploaded.public_id,
-      duration: uploaded.duration,
+      duration: uploaded.duration ?? null, // PPT me duration nahi hoti
     });
   } catch (error) {
     // DB fail hua to Cloudinary pe orphan file na bache
     await deleteFromCloudinary(
       uploaded.public_id,
       fileType === "video" ? "video" : "raw",
+      TRAINING_ACCOUNT,
     );
     throw error;
   }
@@ -184,10 +190,25 @@ const deleteTrainingModule = asyncHandler(async (req, res) => {
   const trainingModule = await findTrainingModuleById(id);
   if (!trainingModule) throw new ApiError(404, "Training module not found");
 
-  await deleteFromCloudinary(
+  const resourceType = trainingModule.file_type === "ppt" ? "raw" : "video";
+
+  // Pehle training account se delete karo
+  let deleted = await deleteFromCloudinary(
     trainingModule.public_id,
-    trainingModule.file_type === "ppt" ? "raw" : "video",
+    resourceType,
+    TRAINING_ACCOUNT,
   );
+
+  // Purani files (jo pehle default account par upload hui thin) ke liye fallback.
+  // Agar aapke paas koi purani training file nahi hai, to ye block hata sakte ho.
+  if (deleted?.result === "not found") {
+    await deleteFromCloudinary(
+      trainingModule.public_id,
+      resourceType,
+      "default",
+    );
+  }
+
   await deleteTrainingModuleById(id);
 
   return res
@@ -204,7 +225,6 @@ const readKeys = (src) => {
   return { department, subDepartment };
 };
 
-// ✅ Get Start Date
 // ✅ Get Start Date
 const fetchStartDate = asyncHandler(async (req, res) => {
   const { department, subDepartment } = readKeys(req.query);

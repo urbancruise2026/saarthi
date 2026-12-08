@@ -7,6 +7,7 @@ import {
   type SavedTypingEntry,
   type FetchTypingParams,
   type SaveMyTypingPayload,
+  fetchTrackTypingScores,
 } from "./trainingTypingApi";
 
 type SubmitPayload = Parameters<typeof addTypingScores>[0];
@@ -21,12 +22,14 @@ interface TypingState {
   autoSaving: boolean;
   autoSaveError: string | null;
   lastAutoSaved: { score: number; accuracy: number } | null;
-
+  // track table (HR)
+  trackScores: SavedTypingEntry[];
+  trackFetching: boolean;
   // fetch
   scores: SavedTypingEntry[];
   fetching: boolean;
   fetchError: string | null;
-
+  training_day?: number;
   // delete
   deleting: boolean;
   deleteError: string | null;
@@ -40,7 +43,8 @@ const initialState: TypingState = {
   autoSaving: false,
   autoSaveError: null,
   lastAutoSaved: null,
-
+  trackScores: [],
+  trackFetching: false,
   scores: [],
   fetching: false,
   fetchError: null,
@@ -110,6 +114,19 @@ export const removeTypingScore = createAsyncThunk<
   }
 });
 
+export const getTrackTypingScores = createAsyncThunk<
+  SavedTypingEntry[],
+  { subDepartment: string; employeeIds: (string | number)[] },
+  { rejectValue: string }
+>("typing/track", async (params, { rejectWithValue }) => {
+  try {
+    return await fetchTrackTypingScores(params);
+  } catch (err: any) {
+    return rejectWithValue(
+      getErrorMessage(err, "Failed to fetch typing scores"),
+    );
+  }
+});
 const typingSlice = createSlice({
   name: "typing",
   initialState,
@@ -190,6 +207,17 @@ const typingSlice = createSlice({
       .addCase(removeTypingScore.rejected, (state, action) => {
         state.deleting = false;
         state.deleteError = action.payload ?? "Something went wrong";
+      })
+      .addCase(getTrackTypingScores.pending, (state) => {
+        state.trackFetching = true;
+      })
+      .addCase(getTrackTypingScores.fulfilled, (state, action) => {
+        state.trackFetching = false;
+        state.trackScores = action.payload ?? [];
+      })
+      .addCase(getTrackTypingScores.rejected, (state) => {
+        state.trackFetching = false;
+        state.trackScores = [];
       });
   },
 });

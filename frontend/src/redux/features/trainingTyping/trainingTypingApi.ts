@@ -77,3 +77,19 @@ export const deleteTypingScore = async (id: number): Promise<number> => {
   }
   return id;
 };
+
+export const fetchTrackTypingScores = async (params: {
+  subDepartment: string;
+  employeeIds: (string | number)[];
+}): Promise<SavedTypingEntry[]> => {
+  const response = await axiosInstance.get("/typing/track", {
+    params: {
+      subDepartment: params.subDepartment,
+      employeeIds: params.employeeIds.join(","),
+    },
+  });
+  if (!response.data.success) {
+    throw new Error(response.data.message || "Failed to fetch typing scores");
+  }
+  return response.data.data;
+};

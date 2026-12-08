@@ -1,6 +1,7 @@
 import TypingModel from "./trainingTyping.model.js";
 
 const SUB_DEPARTMENTS = ["presales", "telesales"];
+const TRACK_ROLES = ["SUPER_ADMIN", "HR"];
 
 // logged-in user se employee id nikalo (auth middleware req.user set karta hai)
 const getEmployeeId = (req) =>
@@ -212,6 +213,36 @@ export const deleteTypingScore = async (req, res) => {
     }
     await TypingModel.deleteById(Number(req.params.id), employeeId);
     return res.json({ success: true, data: null });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+// HR / Admin: batch ke employees ke typing scores
+export const getTrackTypingScores = async (req, res) => {
+  try {
+    const role = req.user?.access_role ?? req.user?.accessRole;
+    if (!TRACK_ROLES.includes(role)) {
+      return res.status(403).json({ success: false, message: "Not allowed" });
+    }
+
+    const { subDepartment, employeeIds } = req.query;
+    if (!SUB_DEPARTMENTS.includes(subDepartment)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid subDepartment" });
+    }
+
+    const ids = String(employeeIds ?? "")
+      .split(",")
+      .map(Number)
+      .filter((n) => Number.isInteger(n) && n > 0);
+
+    if (ids.length === 0) return res.json({ success: true, data: [] });
+
+    const data = await TypingModel.getByEmployees(subDepartment, ids);
+    return res.json({ success: true, data });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ success: false, message: "Server error" });

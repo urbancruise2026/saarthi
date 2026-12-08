@@ -92,6 +92,28 @@ const TypingModel = {
     );
     return result;
   },
+
+  // batch ke employees ke saare auto typing scores
+  async getByEmployees(subDepartment, employeeIds) {
+    const sql = `
+      SELECT id,
+             employee_id,
+             training_day,
+             DATE_FORMAT(entry_date, '%Y-%m-%d') AS date,
+             day_name AS day,
+             TIME_FORMAT(entry_time, '%H:%i')    AS time,
+             score,
+             accuracy,
+             duration_seconds
+      FROM typing_scores
+      WHERE sub_department = ?
+        AND employee_id IN (?)
+        AND source = 'auto'
+      ORDER BY employee_id, entry_date DESC, entry_time DESC
+    `;
+    const [rows] = await pool.query(sql, [subDepartment, employeeIds]);
+    return rows;
+  },
 };
 
 export default TypingModel;

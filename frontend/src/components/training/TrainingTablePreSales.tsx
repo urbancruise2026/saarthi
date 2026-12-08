@@ -6,7 +6,6 @@ import {
   Clock,
   FileText,
   Headphones,
-  Info,
   Keyboard,
   Layers,
   MessageSquareText,
@@ -16,6 +15,8 @@ import {
   X,
   FileCheck,
   ChartNoAxesColumnIncreasing,
+  CheckCircle2,
+  ClipboardCheck,
 } from "lucide-react";
 import type { TrainingCategory } from "../../redux/features/TrainingModule/traininModuleApi";
 import { SUB_DEPARTMENT_LABEL, type ModuleKey } from "./constants";
@@ -38,6 +39,14 @@ import GoogleMapQuestionsModal from "./GoogleMap/GoogleMapQuestionsModal";
 import TypingTestModal from "./TypingTest/TypingTestModal";
 import { useAppDispatch, useAppSelector } from "@/hooks/useRedux";
 import { saveMyTypingResult } from "@/redux/features/trainingTyping/trainingTypingSlice"; // apna path
+
+// NEW: Training Test (Test 1 / Test 2)
+import TestModal from "./TestModal/TestMoal";
+import {
+  getTestStatus,
+  testStatusKey,
+  type TestModuleKey,
+} from "@/redux/features/TrainingTest/trainingTestSlice";
 
 type Props = {
   subDepartment: "presales" | "telesales";
@@ -64,6 +73,8 @@ const DAY_MODULE_NAME: Record<number, string> = {
   7: "Recorded Calls + Pre-Sales Process",
   8: "Script + Test - 2",
 };
+
+const EMPTY_STATUS: Record<string, { status?: string }> = {};
 
 // Day 9, 15, 21 = "Pre-Sales Start" (review / query nahi hota)
 function PlainDayCell({ day, date }: { day: number; date: string }) {
@@ -125,6 +136,23 @@ export default function TrainingTablePreSales({
   // Typing Info button ka popup -> 5 Minute Typing Test (null = band)
   const [typingInfoDay, setTypingInfoDay] = useState<number | null>(null);
 
+  // Test 1 / Test 2 popup (null = band)
+  const [testModule, setTestModule] = useState<TestModuleKey | null>(null);
+
+  // Test ka status (submitted hai ya nahi) -> button par tick dikhane ke liye
+  const testStatus = useAppSelector(
+    (s: any) => s.trainingTest?.statusByModule ?? EMPTY_STATUS,
+  );
+
+  // Page khulte hi dono tests ka status lao
+  useEffect(() => {
+    (["test_1", "test_2"] as const).forEach((moduleKey) => {
+      dispatch(
+        getTestStatus({ department: "sales", subDepartment, moduleKey }),
+      );
+    });
+  }, [dispatch, subDepartment]);
+
   // Esc se sirf video popup band karo (typing test modal apna Esc khud handle karta hai)
   useEffect(() => {
     if (!videoOpen) return;
@@ -173,6 +201,7 @@ export default function TrainingTablePreSales({
       </span>
     </button>
   );
+
   // Typing Info button -> 5 Minute Typing Test modal kholta hai
   const typingInfoBtn = (day: number) => (
     <button
@@ -230,6 +259,112 @@ export default function TrainingTablePreSales({
     </button>
   );
 
+  // Test 1 / Test 2 button (submit ho chuka ho to green tick)
+  const testBtn = (key: TestModuleKey) => {
+    const submitted =
+      testStatus[testStatusKey(subDepartment, key)]?.status === "submitted";
+
+    return (
+      <button
+        type="button"
+        title={submitted ? "Already submitted" : "Start Test"}
+        aria-label="Start Test"
+        onClick={() => setTestModule(key)}
+        className={`flex flex-col items-center justify-center gap-1 shrink-0 transition ${
+          submitted ? "text-green-800" : "text-purple-800 hover:text-purple-900"
+        }`}
+      >
+        <span
+          className={`flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-sm ring-1 ${
+            submitted ? "ring-green-300" : "ring-purple-300 hover:bg-purple-50"
+          }`}
+        >
+          {submitted ? (
+            <CheckCircle2 size={16} />
+          ) : (
+            <ClipboardCheck size={16} />
+          )}
+        </span>
+
+        <span className="text-[10px] font-bold leading-none text-slate-600">
+          {submitted ? "Submitted" : "Start Test"}
+        </span>
+      </button>
+    );
+  };
+
+  // Day 2 + 3 ke merged Practical cell ke pills
+  const vehicleStack = () => (
+    <>
+      <Pill tone="green" className="w-full flex-1">
+        <div className="text-center text-base font-extrabold leading-7 text-slate-800">
+          Veh. Research +
+          <br />
+          Group Discuss
+        </div>
+      </Pill>
+
+      {/* Typing Tutor (Day 2) */}
+      <Pill tone="green" className="w-full flex-1 gap-3">
+        <span className="text-center text-base font-extrabold leading-7 text-slate-800">
+          Typing Tutor
+        </span>
+        {typingTutorBtn()}
+        {typingInfoBtn(5)}
+        {typingBtn(5)}
+      </Pill>
+
+      <Pill tone="green" className="w-full flex-1 gap-3">
+        <div className="text-center text-base font-extrabold leading-7 text-slate-800">
+          Google Maps
+        </div>
+        <button
+          type="button"
+          onClick={() => setVideoOpen(true)}
+          className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white shadow hover:bg-red-700 active:scale-95 transition"
+        >
+          ▶
+        </button>
+        {mapBtn("google_map_1")}
+      </Pill>
+    </>
+  );
+
+  // Day 5 + 6 + 7 ke merged Practical cell ke pills
+  const learningStack = () => (
+    <>
+      <Pill tone="green" className="w-full flex-1">
+        <div className="text-center text-xl font-extrabold leading-9 text-slate-800">
+          Group Discuss
+        </div>
+      </Pill>
+
+      {/* Typing Tutor (Day 5) */}
+      <Pill tone="green" className="w-full flex-1 gap-3">
+        <span className="text-center text-base font-extrabold leading-7 text-slate-800">
+          Typing Tutor
+        </span>
+        {typingTutorBtn()}
+        {typingInfoBtn(5)}
+        {typingBtn(5)}
+      </Pill>
+
+      <Pill tone="green" className="w-full flex-1 gap-3">
+        <div className="text-center text-base font-extrabold leading-7 text-slate-800">
+          Google Maps
+        </div>
+        <button
+          type="button"
+          onClick={() => setVideoOpen(true)}
+          className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white shadow hover:bg-red-700 active:scale-95 transition"
+        >
+          ▶
+        </button>
+        {mapBtn("google_map_2")}
+      </Pill>
+    </>
+  );
+
   const dayCell = (day: number) => (
     <DayNumberCell
       day={day}
@@ -270,8 +405,8 @@ export default function TrainingTablePreSales({
       `}</style>
 
       {/* GREEN BAR */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 bg-green-500 px-6 py-4 text-white">
-        <h2 className="flex items-center gap-3 text-xl font-black tracking-wide md:text-2xl">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 bg-green-500 px-2 py-2 text-white">
+        <h2 className="flex items-center gap-2 text-xl font-black tracking-wide md:text-2xl">
           <CalendarDays size={26} />
           {SUB_DEPARTMENT_LABEL[subDepartment]} Training Program
         </h2>
@@ -325,7 +460,6 @@ export default function TrainingTablePreSales({
           </thead>
 
           <tbody>
-            {/* ───────── DAY 1 ───────── */}
             {/* ───────── DAY 1 ───────── */}
             <tr>
               {dayCell(1)}
@@ -392,39 +526,24 @@ export default function TrainingTablePreSales({
                   {showAnswerBtn(2)}
                 </Pill>
               </Cell>
-              <Cell rowSpan={2}>
-                <Pill tone="green" className="h-full">
-                  <div className="text-center text-base font-extrabold leading-7 text-slate-800">
-                    Veh. Research +
-                    <br />
-                    Group Discuss
-                  </div>
-                </Pill>
 
-                {/* Typing Tutor (Day 2) */}
-                <Pill tone="green" className="h-full m-2 gap-3">
-                  <span className="text-center text-base font-extrabold leading-7 text-slate-800">
-                    Typing Tutor
-                  </span>
-                  {typingTutorBtn()}
-                  {typingInfoBtn(5)}
-                  {typingBtn(5)}
-                </Pill>
-
-                <Pill tone="green" className="h-full m-2 gap-3">
-                  <div className="text-center text-base font-extrabold leading-7 text-slate-800">
-                    Google Maps
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setVideoOpen(true)}
-                    className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white shadow hover:bg-red-700 active:scale-95 transition"
-                  >
-                    ▶
-                  </button>
-                  {mapBtn("google_map_1")}
-                </Pill>
-              </Cell>
+              {/* Practical (Day 2 + Day 3 merged): pills poore cell ko bharte hain */}
+              <td
+                rowSpan={2}
+                className="relative border-b border-slate-200 align-middle"
+              >
+                {/* invisible copy: cell/rows ki minimum height content ke hisaab se banata hai (overlap nahi hoga) */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none invisible flex flex-col gap-2 p-2.5"
+                >
+                  {vehicleStack()}
+                </div>
+                {/* asli visible pills: poore cell ko bharte hain */}
+                <div className="absolute inset-2.5 flex flex-col gap-2">
+                  {vehicleStack()}
+                </div>
+              </td>
             </tr>
 
             {/* DAY 3 */}
@@ -463,12 +582,14 @@ export default function TrainingTablePreSales({
                   {showAnswerBtn(4)}
                 </Pill>
               </Cell>
+              {/* TEST - 1 */}
               <Cell>
                 <TrainerBadge name="MAYANK" />
-                <Pill tone="purple">
+                <Pill tone="purple" className="gap-3">
                   <span className="text-xl font-black text-red-700">
                     TEST - 1
                   </span>
+                  {testBtn("test_1")}
                 </Pill>
               </Cell>
             </tr>
@@ -507,37 +628,22 @@ export default function TrainingTablePreSales({
                   </div>
                 </Pill>
               </Cell>
-              <Cell rowSpan={3}>
-                <Pill tone="green" className="h-full">
-                  <div className="text-center text-xl font-extrabold leading-9 text-slate-800">
-                    Group Discuss
-                  </div>
-                </Pill>
 
-                {/* Typing Tutor (Day 5) */}
-                <Pill tone="green" className="h-full m-2 gap-3">
-                  <span className="text-center text-base font-extrabold leading-7 text-slate-800">
-                    Typing Tutor
-                  </span>
-                  {typingTutorBtn()}
-                  {typingInfoBtn(5)}
-                  {typingBtn(5)}
-                </Pill>
-
-                <Pill tone="green" className="h-full m-2 gap-3">
-                  <div className="text-center text-base font-extrabold leading-7 text-slate-800">
-                    Google Maps
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setVideoOpen(true)}
-                    className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white shadow hover:bg-red-700 active:scale-95 transition"
-                  >
-                    ▶
-                  </button>
-                  {mapBtn("google_map_2")}
-                </Pill>
-              </Cell>
+              {/* Practical (Day 5 + 6 + 7 merged): pills poore cell ko bharte hain */}
+              <td
+                rowSpan={3}
+                className="relative border-b border-slate-200 align-middle"
+              >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none invisible flex flex-col gap-2 p-2.5"
+                >
+                  {learningStack()}
+                </div>
+                <div className="absolute inset-2.5 flex flex-col gap-2">
+                  {learningStack()}
+                </div>
+              </td>
             </tr>
 
             {/* DAY 6 */}
@@ -591,22 +697,31 @@ export default function TrainingTablePreSales({
                   </span>
                 </Pill>
               </Cell>
+
               {/* Classroom (Day 7 + Day 8 ka rowSpan cell) */}
-              <Cell rowSpan={2}>
+              <td
+                rowSpan={2}
+                className="relative border-b border-r border-slate-200 align-middle"
+              >
                 <TrainerBadge name="MON" />
-                <Pill tone="red" className="h-full flex-col text-center">
-                  <div className="flex items-center justify-center gap-3 text-lg font-extrabold">
-                    Pre-Sales Process
-                    {showAnswerBtn(7)}
-                  </div>
-                  <div className="mt-1 text-lg font-extrabold">
-                    OBSERVE + Reporting
-                  </div>
-                  <div className="mt-2 text-xs font-bold">
-                    (Sit with Pre-Sales Team)
-                  </div>
-                </Pill>
-              </Cell>
+                <div className="absolute inset-2.5">
+                  <Pill
+                    tone="red"
+                    className="h-full w-full flex-col text-center"
+                  >
+                    <div className="flex items-center justify-center gap-3 text-lg font-extrabold">
+                      Pre-Sales Process
+                      {showAnswerBtn(7)}
+                    </div>
+                    <div className="mt-1 text-lg font-extrabold">
+                      OBSERVE + Reporting
+                    </div>
+                    <div className="mt-2 text-xs font-bold">
+                      (Sit with Pre-Sales Team)
+                    </div>
+                  </Pill>
+                </div>
+              </td>
             </tr>
 
             {/* DAY 8 */}
@@ -640,11 +755,13 @@ export default function TrainingTablePreSales({
                   </span>
                 </Pill>
               </Cell>
+              {/* TEST - 2 */}
               <Cell>
-                <Pill tone="purple">
+                <Pill tone="purple" className="gap-3">
                   <span className="text-xl font-black text-red-700">
                     TEST - 2
                   </span>
+                  {testBtn("test_2")}
                 </Pill>
               </Cell>
             </tr>
@@ -699,19 +816,23 @@ export default function TrainingTablePreSales({
                   </span>
                 </Pill>
               </Cell>
+
+              {/* START PRE-SALES: Day 9, 15, 21 ka merged cell */}
               <td
                 colSpan={2}
                 rowSpan={3}
-                className="border-b border-slate-200 px-2.5 py-2.5 align-middle"
+                className="relative border-b border-slate-200 align-middle"
               >
-                <Pill tone="purple" className="h-full flex-col">
-                  <span className="text-3xl font-black uppercase tracking-[0.3em] text-fuchsia-700">
-                    Start Pre-Sales
-                  </span>
-                  <span className="mt-2 text-sm font-bold text-red-600">
-                    (Independently)
-                  </span>
-                </Pill>
+                <div className="absolute inset-2.5">
+                  <Pill tone="purple" className="h-full w-full flex-col">
+                    <span className="text-3xl font-black uppercase tracking-[0.3em] text-fuchsia-700">
+                      Start Pre-Sales
+                    </span>
+                    <span className="mt-2 text-sm font-bold text-red-600">
+                      (Independently)
+                    </span>
+                  </Pill>
+                </div>
               </td>
             </tr>
 
@@ -751,7 +872,7 @@ export default function TrainingTablePreSales({
       {/* DO'S & DONT'S */}
       <div className="shrink-0 grid grid-cols-2 border-t border-slate-200 text-sm">
         {/* DO'S - LEFT */}
-        <div className="flex items-start gap-4 bg-green-50 px-5 py-4">
+        <div className="flex items-start gap-4 bg-green-50 px-2 py-1">
           <span className="shrink-0 rounded bg-green-200 px-3 py-1 text-base font-black text-green-800">
             DO&apos;S
           </span>
@@ -779,7 +900,7 @@ export default function TrainingTablePreSales({
       </div>
 
       {/* LEGEND */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-t border-slate-200 bg-slate-50 px-5 py-4">
+      {/* <div className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-t border-slate-200 bg-slate-50 px-5 py-4">
         <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-600">
           <span className="flex items-center gap-2">
             <span className="h-3 w-3 rounded-full bg-blue-700" />
@@ -801,7 +922,7 @@ export default function TrainingTablePreSales({
         <span className="text-xs font-bold text-slate-400">
           Urban Cruise | Training Manager
         </span>
-      </div>
+      </div> */}
 
       {/* GOOGLE MAPS VIDEO MODAL (portal: overflow-hidden se clip nahi hoga) */}
       {videoOpen &&
@@ -887,6 +1008,28 @@ export default function TrainingTablePreSales({
         department="sales"
         subDepartment={subDepartment}
         moduleKey={mapModule}
+      />
+
+      {/* TEST 1 / TEST 2 MODAL (timer + one-time submit) */}
+      <TestModal
+        open={testModule !== null}
+        onClose={() => {
+          if (testModule) {
+            // close ke baad status refresh -> button par tick aa jaye
+            dispatch(
+              getTestStatus({
+                department: "sales",
+                subDepartment,
+                moduleKey: testModule,
+              }),
+            );
+          }
+          setTestModule(null);
+        }}
+        department="sales"
+        subDepartment={subDepartment}
+        moduleKey={testModule}
+        title={testModule === "test_2" ? "TEST - 2" : "TEST - 1"}
       />
     </div>
   );
