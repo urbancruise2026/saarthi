@@ -28,6 +28,7 @@ import trainingTypingReducer from "@/redux/features/trainingTyping/trainingTypin
 import trainingMapQueryReducer from "@/redux/features/TrainingMapQuery/trainingMapQuerySlice";
 import activeEmployeesReducer from "@/redux/features/activeEmployees/activeEmployeesSlice";
 import trainingBatchReducer from "@/redux/features/TrainingBatch/TrainingBatchSlice";
+import trainingTestReducer from "@/redux/features/TrainingTest/trainingTestSlice"; // 🆕
 
 export const store = configureStore({
   reducer: {
@@ -60,6 +61,7 @@ export const store = configureStore({
     trainingMapQuery: trainingMapQueryReducer,
     activeEmployees: activeEmployeesReducer,
     trainingBatch: trainingBatchReducer,
+    trainingTest: trainingTestReducer, // 🆕
   },
 });
 

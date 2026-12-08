@@ -12,6 +12,7 @@ import {
   Layers,
   ArrowLeft,
   MapPin,
+  Keyboard,
 } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/hooks/useRedux";
 import { fetchAllReviews } from "@/redux/features/TrainingReview/trainingReviewSlice";
@@ -27,11 +28,12 @@ import type {
   ModuleQuestion,
   SavedMapAnswer,
 } from "@/redux/features/TrainingMapQuery/trainingMapQueryApi";
-// Data slice ke thunks se (path apne hisaab se)
 import {
   getModuleQuestions,
   getAllMapAnswers,
 } from "@/redux/features/TrainingMapQuery/trainingMapQuerySlice";
+import { getTrackTypingScores } from "@/redux/features/trainingTyping/trainingTypingSlice";
+import type { SavedTypingEntry } from "@/redux/features/trainingTyping/trainingTypingApi";
 
 const TOTAL_DAYS = 8;
 const EMPTY_BATCHES: Batch[] = [];
@@ -44,6 +46,7 @@ const MAP_MODULES = [
 
 const EMPTY_MAP_QUESTIONS: Record<string, ModuleQuestion[]> = {};
 const EMPTY_MAP_ANSWERS: Record<string, SavedMapAnswer[]> = {};
+const EMPTY_TYPING: SavedTypingEntry[] = [];
 
 /* ============================ Types ============================ */
 
@@ -88,6 +91,12 @@ type TrainingBatchState = {
 type TrainingMapQueryState = {
   questionsByModule?: Record<string, ModuleQuestion[]>;
   allAnswersByModule?: Record<string, SavedMapAnswer[]>;
+};
+
+// Redux me trainingTyping slice ka jo hissa yaha chahiye
+type TrainingTypingState = {
+  trackScores?: SavedTypingEntry[];
+  trackFetching?: boolean;
 };
 
 // API se aane wale queries ka raw shape
@@ -241,6 +250,14 @@ export default function TrainingTrackTable() {
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
+  // Typing scores (HR track) - store key: trainingTyping
+  const typingState = useAppSelector(
+    (s) =>
+      (s as unknown as { trainingTyping?: TrainingTypingState }).trainingTyping,
+  );
+  const typingScores = typingState?.trackScores ?? EMPTY_TYPING;
+  const typingLoading = typingState?.trackFetching ?? false;
+
   // Google Map questions + sabke answers (slice se)
   const mapState = useAppSelector(
     (s) =>
@@ -296,6 +313,17 @@ export default function TrainingTrackTable() {
       cancelled = true;
     };
   }, [dispatch, selectedBatch, mapReload]);
+
+  // 4) Batch ke employees aate hi unke typing scores laao
+  useEffect(() => {
+    if (!selectedBatch || batchEmployees.length === 0) return;
+    dispatch(
+      getTrackTypingScores({
+        subDepartment: selectedBatch.subDepartment,
+        employeeIds: batchEmployees.map((e) => e.id),
+      }),
+    );
+  }, [dispatch, selectedBatch, batchEmployees, mapReload]);
 
   const refresh = () => {
     setMapReload((n) => n + 1);
@@ -372,6 +400,13 @@ export default function TrainingTrackTable() {
       const total = mapQuestions[m.key]?.length ?? 0;
       return { ...m, answers, answered, total };
     });
+
+  // Ek employee ke typing scores (employee wise)
+  const getTypingData = (empKey: string) => {
+    const list = typingScores.filter((t) => String(t.employee_id) === empKey);
+    const best = list.reduce((m, t) => Math.max(m, Number(t.score)), 0);
+    return { list, best };
+  };
 
   const toggle = (key: string) =>
     setExpanded((p) => ({ ...p, [key]: !p[key] }));
@@ -567,6 +602,9 @@ export default function TrainingTrackTable() {
                           : null;
                       const qByDate = isOpen ? queriesByDate(g) : [];
                       const mapData = isOpen ? getMapData(g.key) : [];
+                      const typingData = isOpen
+                        ? getTypingData(g.key)
+                        : { list: [] as SavedTypingEntry[], best: 0 };
 
                       return (
                         <Fragment key={g.key}>
@@ -1025,6 +1063,105 @@ export default function TrainingTrackTable() {
                                           )}
                                         </div>
                                       ))
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* TYPING SCORES */}
+                                <div className="mt-4 overflow-hidden rounded-xl border border-violet-200 bg-white shadow-sm">
+                                  <div className="flex items-center justify-between bg-gradient-to-r from-violet-600 to-purple-500 px-4 py-3">
+                                    <div className="flex items-center gap-2.5 text-white">
+                                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/20">
+                                        <Keyboard size={18} />
+                                      </span>
+                                      <div>
+                                        <p className="text-sm font-bold leading-tight">
+                                          Typing Scores
+                                        </p>
+                                        <p className="text-[11px] text-white/80">
+                                          {g.emp.name}
+                                        </p>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-violet-700">
+                                        {typingData.list.length} Tests
+                                      </span>
+                                      <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-violet-700">
+                                        Best: {typingData.best} WPM
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  <div className="bg-violet-50/40 p-4">
+                                    {typingLoading ? (
+                                      <div className="flex items-center justify-center gap-2 py-6 text-sm text-slate-500">
+                                        <Loader2
+                                          size={16}
+                                          className="animate-spin"
+                                        />
+                                        Loading typing scores...
+                                      </div>
+                                    ) : typingData.list.length === 0 ? (
+                                      <p className="py-4 text-center text-sm text-slate-500">
+                                        Is employee ne abhi tak typing test nahi
+                                        diya
+                                      </p>
+                                    ) : (
+                                      <div className="overflow-x-auto rounded-lg bg-white">
+                                        <table className="w-full min-w-[600px] text-left text-sm">
+                                          <thead className="bg-violet-50 text-xs font-semibold text-slate-600">
+                                            <tr>
+                                              <th className="px-4 py-2.5">
+                                                Training Day
+                                              </th>
+                                              <th className="px-4 py-2.5">
+                                                Date
+                                              </th>
+                                              <th className="px-4 py-2.5">
+                                                Day
+                                              </th>
+                                              <th className="px-4 py-2.5">
+                                                Time
+                                              </th>
+                                              <th className="px-4 py-2.5">
+                                                Score (WPM)
+                                              </th>
+                                              <th className="px-4 py-2.5">
+                                                Accuracy
+                                              </th>
+                                            </tr>
+                                          </thead>
+                                          <tbody className="divide-y divide-slate-100">
+                                            {typingData.list.map((t) => (
+                                              <tr key={t.id}>
+                                                <td className="px-4 py-2.5">
+                                                  <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">
+                                                    Day {t.training_day}
+                                                  </span>
+                                                </td>
+                                                <td className="px-4 py-2.5">
+                                                  {t.date}
+                                                </td>
+                                                <td className="px-4 py-2.5">
+                                                  {t.day}
+                                                </td>
+                                                <td className="px-4 py-2.5">
+                                                  {t.time}
+                                                </td>
+                                                <td className="px-4 py-2.5 font-bold text-slate-900">
+                                                  {Number(t.score)}
+                                                </td>
+                                                <td className="px-4 py-2.5">
+                                                  {t.accuracy != null
+                                                    ? `${t.accuracy}%`
+                                                    : "-"}
+                                                </td>
+                                              </tr>
+                                            ))}
+                                          </tbody>
+                                        </table>
+                                      </div>
                                     )}
                                   </div>
                                 </div>

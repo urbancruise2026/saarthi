@@ -38,6 +38,10 @@ import TrainingTablePreSales from "@/components/training/TrainingTablePreSales";
 import AddQuestionsModal from "@/components/training/GoogleMap/AddQuestionsModal";
 import BatchIdEmployee from "@/components/training/BatchIdEmployee";
 
+// NEW: Training Test
+import AddTestQuestionsModal from "@/components/training/TestModal/AddTestQuestionsModal";
+import TestTrackTable from "@/components/training/TestModal/TestTrackTable";
+
 // Renders children on document.body so parent overflow/transform/z-index
 // can never clip or hide the modal.
 function ModalPortal({ children }: { children: ReactNode }) {
@@ -79,16 +83,16 @@ export default function TrainingManager() {
     canAddTrainingModule || currentEmployee?.access_role === "HR";
 
   // Local states
-  const [view, setView] = useState<"main" | "track">("main");
+  const [view, setView] = useState<"main" | "track" | "testtrack">("main");
   const [department, setDepartment] = useState<Department>("");
   const [subDepartment, setSubDepartment] = useState<SubDepartment>("");
   const [activeDay, setActiveDay] = useState<number | null>(null);
   const [showAddModule, setShowAddModule] = useState(false);
   const [showDateModal, setShowDateModal] = useState(false);
   const [showMapQuery, setShowMapQuery] = useState(false);
+  const [showAddTest, setShowAddTest] = useState(false); // NEW
   const [showBatchEmployee, setShowBatchEmployee] = useState(false);
 
-  // Batch check ho chuka hai ya nahi (taaki "access nahi" message flash na kare)
   const [batchChecked, setBatchChecked] = useState(false);
 
   const [leadModal, setLeadModal] = useState<{
@@ -96,12 +100,9 @@ export default function TrainingManager() {
     moduleKey: ModuleKey;
   } | null>(null);
 
-  // Training program check
   const hasProgram =
     subDepartment === "presales" || subDepartment === "telesales";
 
-  // Admin/HR ko hamesha page dikhega, baaki sirf tab jab batch me ho
-  // Admin ko bhi rokna ho to: const canBypassBatch = false;
   const canBypassBatch = canViewTrackTable;
   const isBatchChecking = !batchChecked || loadingMyBatch;
   const isBlockedFromPresales =
@@ -203,7 +204,7 @@ export default function TrainingManager() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-64px)] flex-col gap-4 overflow-hidden bg-white px-4 pb-4 pt-0 md:px-6 md:pb-6 md:pt-0">
+    <div className="flex h-[calc(100vh-64px)] flex-col gap-2 overflow-hidden bg-white px-2 pb-2 pt-0 md:px-3 md:pb-3 md:pt-0">
       {/* HEADER */}
       <div className="shrink-0">
         <TrainingPageHeader
@@ -218,20 +219,30 @@ export default function TrainingManager() {
           onAddDate={() => setShowDateModal(true)}
           onAddMapQuery={() => setShowMapQuery(true)}
           onAddBatchEmployee={() => setShowBatchEmployee(true)}
+          onAddTest={() => setShowAddTest(true)}
           showAdd={canAddTrainingModule}
           showAddDate={canAddTrainingModule}
           showAddMapQuery={canAddTrainingModule}
           showAddBatchEmployee={canAddTrainingModule}
+          showAddTest={canAddTrainingModule}
           showTrack={canViewTrackTable}
           onTrack={() =>
             setView((prev) => (prev === "track" ? "main" : "track"))
+          }
+          showTestTrack={canViewTrackTable}
+          onTestTrack={() =>
+            setView((prev) => (prev === "testtrack" ? "main" : "testtrack"))
           }
         />
       </div>
 
       {/* MAIN CONTENT */}
       <div className="flex min-h-0 flex-1 flex-col">
-        {view === "track" ? (
+        {view === "testtrack" ? (
+          <div className="min-h-0 flex-1 overflow-auto">
+            <TestTrackTable />
+          </div>
+        ) : view === "track" ? (
           <div className="min-h-0 flex-1 overflow-auto">
             <TrainingTrackTable />
           </div>
@@ -363,6 +374,16 @@ export default function TrainingManager() {
               ],
             }}
             modules={[{ value: "google_maps", label: "Google Maps" }]}
+          />
+        </ModalPortal>
+      )}
+
+      {/* ADD TEST QUESTIONS MODAL (Test 1 / Test 2) */}
+      {showAddTest && (
+        <ModalPortal>
+          <AddTestQuestionsModal
+            open={showAddTest}
+            onClose={() => setShowAddTest(false)}
           />
         </ModalPortal>
       )}
