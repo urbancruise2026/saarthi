@@ -16,6 +16,9 @@ import {
 import { downloadUrl, formatDate, officeViewerUrl } from "./utils";
 import VideoPlayer from "./VideoPlayer";
 
+// In roles ka preview track nahi hoga (apne system ke role names yahan likho)
+const NON_TRAINEE_ROLES = ["admin", "tl", "hr", "manager"];
+
 export default function ModuleListModal({
   department,
   subDepartment,
@@ -31,7 +34,21 @@ export default function ModuleListModal({
 }) {
   const dispatch = useAppDispatch();
   const { modules, loading } = useAppSelector((state) => state.trainingModule);
+  const { currentEmployee } = useAppSelector((state: any) => state.user);
   const isLeadVideo = category === "lead_video";
+
+  // role field ka naam alag ho sakta hai, isliye kuch options check kiye
+  const role = String(
+    currentEmployee?.role ??
+      currentEmployee?.roleName ??
+      currentEmployee?.designation ??
+      "",
+  )
+    .trim()
+    .toLowerCase();
+
+  // user load ho gaya ho aur admin/TL na ho, tabhi tracking chalegi
+  const isEmployeeView = !!currentEmployee && !NON_TRAINEE_ROLES.includes(role);
 
   useEffect(() => {
     dispatch(
@@ -119,7 +136,11 @@ export default function ModuleListModal({
                     key={m.id}
                     className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
                   >
-                    <VideoPlayer url={m.fileUrl} />
+                    <VideoPlayer
+                      url={m.fileUrl}
+                      moduleId={m.id}
+                      track={isEmployeeView}
+                    />
                     <div className="relative px-3 py-2.5 pr-11">
                       <button
                         type="button"

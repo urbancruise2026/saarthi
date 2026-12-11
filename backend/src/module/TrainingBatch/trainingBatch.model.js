@@ -196,7 +196,7 @@ export const getBatchEmployees = async (batchPk) => {
   return rows;
 };
 
-// ✅ Batch update: fields + employees add/remove (ek transaction me)
+// ✅ Batch update: fields + employees add/remove (ek transaction me)// ✅ Batch update: fields + employees add/remove (ek transaction me)
 export const updateBatchWithEmployees = async ({
   id,
   department,
@@ -241,13 +241,34 @@ export const updateBatchWithEmployees = async ({
       [batchName, department, subDepartment, id],
     );
 
-    // Step 2: start date table ko bhi sync rakho (warna my-batch ka JOIN toot jayega)
-    await conn.execute(
-      `UPDATE training_start_dates
-       SET department = ?, sub_department = ?
-       WHERE batch_id COLLATE utf8mb4_unicode_ci = ? COLLATE utf8mb4_unicode_ci`,
-      [department, subDepartment, batchCode],
+    // Step 2: start date table ko sync rakho (ek batch = ek hi date row)
+    const sameBatch =
+      "batch_id COLLATE utf8mb4_unicode_ci = ? COLLATE utf8mb4_unicode_ci";
+
+    // naye department / sub department ki row pehle se hai?
+    const [target] = await conn.execute(
+      `SELECT 1 FROM training_start_dates
+       WHERE ${sameBatch} AND department = ? AND sub_department = ?
+       FOR UPDATE`,
+      [batchCode, department, subDepartment],
     );
+
+    if (target.length > 0) {
+      // hai -> isi batch ki baaki purani rows hata do
+      await conn.execute(
+        `DELETE FROM training_start_dates
+         WHERE ${sameBatch} AND NOT (department = ? AND sub_department = ?)`,
+        [batchCode, department, subDepartment],
+      );
+    } else {
+      // nahi hai -> purani row ko naye department me shift karo
+      await conn.execute(
+        `UPDATE training_start_dates
+         SET department = ?, sub_department = ?
+         WHERE ${sameBatch}`,
+        [department, subDepartment, batchCode],
+      );
+    }
 
     // Step 3: employees diff -> jo nikale gaye wo delete, jo naye hain wo insert
     const [existingRows] = await conn.execute(

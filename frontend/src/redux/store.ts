@@ -29,7 +29,7 @@ import trainingMapQueryReducer from "@/redux/features/TrainingMapQuery/trainingM
 import activeEmployeesReducer from "@/redux/features/activeEmployees/activeEmployeesSlice";
 import trainingBatchReducer from "@/redux/features/TrainingBatch/TrainingBatchSlice";
 import trainingTestReducer from "@/redux/features/TrainingTest/trainingTestSlice"; // 🆕
-
+import trainingVideoProgress from "@/redux/features/TrainingVideoProgress/trainingVideoProgressSlice";
 export const store = configureStore({
   reducer: {
     branch: branchReducer,
@@ -62,6 +62,7 @@ export const store = configureStore({
     activeEmployees: activeEmployeesReducer,
     trainingBatch: trainingBatchReducer,
     trainingTest: trainingTestReducer, // 🆕
+    trainingVideoProgress: trainingVideoProgress,
   },
 });
 
