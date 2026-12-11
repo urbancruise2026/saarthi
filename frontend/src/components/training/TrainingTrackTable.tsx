@@ -13,6 +13,7 @@ import {
   ArrowLeft,
   MapPin,
   Keyboard,
+  Video,
 } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/hooks/useRedux";
 import { fetchAllReviews } from "@/redux/features/TrainingReview/trainingReviewSlice";
@@ -34,7 +35,9 @@ import {
 } from "@/redux/features/TrainingMapQuery/trainingMapQuerySlice";
 import { getTrackTypingScores } from "@/redux/features/trainingTyping/trainingTypingSlice";
 import type { SavedTypingEntry } from "@/redux/features/trainingTyping/trainingTypingApi";
-
+import { fetchProgressReport } from "@/redux/features/TrainingVideoProgress/trainingVideoProgressSlice";
+import type { ProgressReportRow } from "@/redux/features/TrainingVideoProgress/trainingVideoProgressApi";
+import VideoProgressSection from "./VideoProgressSection";
 const TOTAL_DAYS = 8;
 const EMPTY_BATCHES: Batch[] = [];
 const EMPTY_EMPLOYEES: BatchEmployee[] = [];
@@ -47,6 +50,7 @@ const MAP_MODULES = [
 const EMPTY_MAP_QUESTIONS: Record<string, ModuleQuestion[]> = {};
 const EMPTY_MAP_ANSWERS: Record<string, SavedMapAnswer[]> = {};
 const EMPTY_TYPING: SavedTypingEntry[] = [];
+const EMPTY_REPORT: ProgressReportRow[] = [];
 
 /* ============================ Types ============================ */
 
@@ -97,6 +101,13 @@ type TrainingMapQueryState = {
 type TrainingTypingState = {
   trackScores?: SavedTypingEntry[];
   trackFetching?: boolean;
+};
+
+// Redux me trainingVideoProgress slice ka jo hissa yaha chahiye
+type TrainingVideoState = {
+  report?: ProgressReportRow[];
+  loadingReport?: boolean;
+  error?: string | null;
 };
 
 // API se aane wale queries ka raw shape
@@ -156,6 +167,14 @@ const formatDate = (d?: string) => {
         month: "short",
         year: "numeric",
       });
+};
+
+// seconds -> "3m 05s"
+const fmtSec = (s?: number) => {
+  const n = Math.max(0, Math.round(Number(s) || 0));
+  const m = Math.floor(n / 60);
+  const sec = n % 60;
+  return `${m}m ${String(sec).padStart(2, "0")}s`;
 };
 
 const norm = (s?: string) =>
@@ -258,7 +277,21 @@ export default function TrainingTrackTable() {
   const typingScores = typingState?.trackScores ?? EMPTY_TYPING;
   const typingLoading = typingState?.trackFetching ?? false;
 
-  // Google Map questions + sabke answers (slice se)
+  // Video progress (store key: trainingVideoProgress)
+  const videoState = useAppSelector(
+    (s) =>
+      (s as unknown as { trainingVideoProgress?: TrainingVideoState })
+        .trainingVideoProgress,
+  );
+  const videoReport = videoState?.report ?? EMPTY_REPORT;
+  const videoLoading = videoState?.loadingReport ?? false;
+
+  const videoError = videoState?.error;
+  console.log("VIDEO", {
+    videoState,
+    videoError,
+    ids: batchEmployees.map((e) => e.id),
+  });
   const mapState = useAppSelector(
     (s) =>
       (s as unknown as { trainingMapQuery?: TrainingMapQueryState })
@@ -321,6 +354,17 @@ export default function TrainingTrackTable() {
       getTrackTypingScores({
         subDepartment: selectedBatch.subDepartment,
         employeeIds: batchEmployees.map((e) => e.id),
+      }),
+    );
+  }, [dispatch, selectedBatch, batchEmployees, mapReload]);
+
+  // 5) Batch ke employees aate hi unka video progress laao
+  useEffect(() => {
+    if (!selectedBatch || batchEmployees.length === 0) return;
+    dispatch(
+      fetchProgressReport({
+        employeeIds: batchEmployees.map((e) => e.id).join(","),
+        limit: 2000,
       }),
     );
   }, [dispatch, selectedBatch, batchEmployees, mapReload]);
@@ -406,6 +450,15 @@ export default function TrainingTrackTable() {
     const list = typingScores.filter((t) => String(t.employee_id) === empKey);
     const best = list.reduce((m, t) => Math.max(m, Number(t.score)), 0);
     return { list, best };
+  };
+
+  // Ek employee ka video progress (kitna dekha / kitna skip kiya)
+  const getVideoData = (empKey: string) => {
+    const list = videoReport
+      .filter((r) => String(r.employee_id) === empKey)
+      .sort((a, b) => a.module_id - b.module_id || a.pass_no - b.pass_no);
+    const completed = list.filter((r) => r.completed === 1).length;
+    return { list, completed };
   };
 
   const toggle = (key: string) =>
@@ -605,6 +658,9 @@ export default function TrainingTrackTable() {
                       const typingData = isOpen
                         ? getTypingData(g.key)
                         : { list: [] as SavedTypingEntry[], best: 0 };
+                      const videoData = isOpen
+                        ? getVideoData(g.key)
+                        : { list: [] as ProgressReportRow[], completed: 0 };
 
                       return (
                         <Fragment key={g.key}>
@@ -1165,6 +1221,12 @@ export default function TrainingTrackTable() {
                                     )}
                                   </div>
                                 </div>
+
+                                {/* VIDEO PROGRESS */}
+                                <VideoProgressSection
+                                  employeeId={g.key}
+                                  employeeName={g.emp.name}
+                                />
                               </td>
                             </tr>
                           )}

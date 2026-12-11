@@ -95,35 +95,25 @@ export default function TrainingTable({
 }: Props) {
   const dispatch = useAppDispatch();
 
-  // kis day ke liye query modal khula hai (null = band)
   const [queryDay, setQueryDay] = useState<number | null>(null);
 
-  // kis day ke answers popup me dikhane hain (null = band)
   const [answerDay, setAnswerDay] = useState<number | null>(null);
 
-  // kis day ke liye typing popup khula hai (null = band)
   const [typingDay, setTypingDay] = useState<number | null>(null);
 
-  // Google Map Questions popup (null = band)
   const [mapModule, setMapModule] = useState<
     "google_map_1" | "google_map_2" | null
   >(null);
 
-  // Google Maps video popup
   const [videoOpen, setVideoOpen] = useState(false);
 
-  // Typing Info button ka popup -> Typing Test (null = band)
   const [typingInfoDay, setTypingInfoDay] = useState<number | null>(null);
-
-  // Test 1 / Test 2 popup (null = band)
   const [testModule, setTestModule] = useState<TestModuleKey | null>(null);
-
-  // Test ka status (submitted hai ya nahi) -> button par tick dikhane ke liye
   const testStatus = useAppSelector(
     (s: any) => s.trainingTest?.statusByModule ?? EMPTY_STATUS,
   );
-
-  // Page khulte hi dono tests ka status lao
+  const myBatch = useAppSelector((s) => s.trainingBatch?.myBatch ?? null);
+  const effectiveStartDate = myBatch?.startDate ?? startDate;
   useEffect(() => {
     (["test_1", "test_2"] as const).forEach((moduleKey) => {
       dispatch(
@@ -220,7 +210,6 @@ export default function TrainingTable({
     </a>
   );
 
-  // Google Map Questions button
   const mapBtn = (key: "google_map_1" | "google_map_2") => (
     <button
       type="button"
@@ -250,7 +239,6 @@ export default function TrainingTable({
     </button>
   );
 
-  // Test 1 / Test 2 button (submit ho chuka ho to green tick)
   const testBtn = (key: TestModuleKey) => {
     const submitted =
       testStatus[testStatusKey(subDepartment, key)]?.status === "submitted";
@@ -284,11 +272,11 @@ export default function TrainingTable({
     );
   };
 
-  // date startDate se calculate hoti hai
+
   const dayCell = (day: number) => (
     <DayNumberCell
       day={day}
-      date={getDayDate(startDate, day)}
+      date={getDayDate(effectiveStartDate, day)}
       review={reviews[day]}
       onOpen={onOpenReview}
       onQuery={(d) => setQueryDay(d)}

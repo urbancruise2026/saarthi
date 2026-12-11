@@ -1,14 +1,30 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { playableVideoUrl, videoPoster } from "./utils";
+import { useVideoTracking } from "./useVideoTracking";
 
-export default function VideoPlayer({ url }: { url: string }) {
+export default function VideoPlayer({
+  url,
+  moduleId,
+  track = false,
+}: {
+  url: string;
+  moduleId?: number;
+  track?: boolean;
+}) {
   const [src, setSrc] = useState(url);
   const [failed, setFailed] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useVideoTracking(
+    videoRef,
+    moduleId ?? 0,
+    track && !!moduleId && !failed,
+    src,
+  );
 
   const handleError = () => {
     const fallback = playableVideoUrl(url);
-    // Pehle original fail hua -> converted MP4 try karo, wo bhi fail to error dikhao
     if (src !== fallback) setSrc(fallback);
     else setFailed(true);
   };
@@ -32,6 +48,7 @@ export default function VideoPlayer({ url }: { url: string }) {
 
   return (
     <video
+      ref={videoRef}
       key={src}
       src={src}
       poster={videoPoster(url)}
