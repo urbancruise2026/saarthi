@@ -38,7 +38,7 @@ import {
   applyLeaveThunk,
   getAllLeavesThunk,
   updateLeaveStatusThunk,
-  getLeaveBalanceSummaryThunk, // NEW
+  getLeaveBalanceSummaryThunk,
 } from "@/redux/features/Leave/leaveSlice";
 import CompOffTable from "@/components/Leave/Compofftable";
 import { useAccessControl } from "@/utils/Accesscontrol";
@@ -81,8 +81,8 @@ function Leave() {
     hasNextPage = false,
     hasPrevPage = false,
     actionLoadingId = null,
-    balanceSummary = null, // NEW
-    balanceSummaryLoading = false, // NEW
+    balanceSummary = null,
+    balanceSummaryLoading = false,
   } = useAppSelector((s: RootState) => s.leave);
 
   // ---------- Leave filters (Attendance page jaisa: default "all") ----------
@@ -142,7 +142,7 @@ function Leave() {
     }
   }, [dispatch, activeTab, leaveFilters]);
 
-  // ---------- NEW: Balance cards ----------
+  // ---------- Balance cards ----------
   const summaryYear = new Date().getFullYear();
 
   // Cards ke filters: status/page/limit nahi, sirf scope wale filters
@@ -232,7 +232,7 @@ function Leave() {
       setStatusDialogOpen(false);
       setTargetLeave(null);
       dispatch(getAllLeavesThunk(leaveFilters));
-      dispatch(getLeaveBalanceSummaryThunk(summaryFilters)); // NEW
+      dispatch(getLeaveBalanceSummaryThunk(summaryFilters));
     }
     // agar fail hua, dialog khula rahega taaki user dubara try kare
   };
@@ -352,11 +352,10 @@ function Leave() {
 
           <TabsList
             className={`grid w-fit bg-white border border-orange-200 ${
-              isSuperAdmin ? "grid-cols-6" : "grid-cols-2"
+              isSuperAdmin ? "grid-cols-6" : "grid-cols-3"
             }`}
           >
-            {/* Comp Off + Leave: sabko dikhenge */}
-
+            {/* Leave + Comp Off + Leave Management: sabko dikhenge */}
             <TabsTrigger
               value="leave"
               className="gap-1.5 data-[state=active]:bg-green-600 data-[state=active]:text-white"
@@ -370,6 +369,13 @@ function Leave() {
             >
               <CalendarClock size={14} />
               Comp Off
+            </TabsTrigger>
+            <TabsTrigger
+              value="leave-management"
+              className="gap-1.5 data-[state=active]:bg-green-600 data-[state=active]:text-white"
+            >
+              <ClipboardList size={14} />
+              Leave Management
             </TabsTrigger>
 
             {/* Baaki tab sirf super admin ko */}
@@ -396,13 +402,6 @@ function Leave() {
                   <ClipboardList size={14} />
                   Duty Roster
                 </TabsTrigger>
-                <TabsTrigger
-                  value="leave-management"
-                  className="gap-1.5 data-[state=active]:bg-green-600 data-[state=active]:text-white"
-                >
-                  <ClipboardList size={14} />
-                  Leave Management
-                </TabsTrigger>
               </>
             )}
           </TabsList>
@@ -412,9 +411,13 @@ function Leave() {
           <CompOffTable />
         </TabsContent>
 
-        {/* Leave tab ab sabko dikhega */}
+        {/* Leave Management: ab sabke liye (pehle super admin block me tha) */}
+        <TabsContent value="leave-management" className="mt-6">
+          <LeaveManagementTable />
+        </TabsContent>
+
+        {/* Leave tab sabko dikhega */}
         <TabsContent value="leave" className="mt-6 space-y-4">
-          {/* NEW: Balance cards */}
           <LeaveBalanceCards
             carryForward={balanceSummary?.carryForward ?? 0}
             totalLeave={balanceSummary?.totalLeave ?? 0}
@@ -546,10 +549,6 @@ function Leave() {
 
             <TabsContent value="duty-roster" className="mt-6">
               <DutyRoster />
-            </TabsContent>
-
-            <TabsContent value="leave-management" className="mt-6">
-              <LeaveManagementTable />
             </TabsContent>
           </>
         )}

@@ -14,7 +14,8 @@ import {
   LeaveSummaryRow,
   LeaveSummaryFilters,
   LeaveBalanceSummary, // NEW
-  LeaveBalanceSummaryFilters, // NEW
+  LeaveBalanceSummaryFilters,
+  getLeaveReport, // NEW
 } from "./leaveApi";
 
 import {
@@ -22,6 +23,8 @@ import {
   ApplyLeavePayload,
   UpdateLeaveStatusPayload,
   LeaveRequest,
+  LeaveReport,
+  LeaveReportFilters,
 } from "@/components/Leave/Leaveutils";
 
 // ---------- Thunks ----------
@@ -151,6 +154,20 @@ export const getLeaveBalanceSummaryThunk = createAsyncThunk(
   },
 );
 
+// Leave Management report (month-wise table)
+export const getLeaveReportThunk = createAsyncThunk(
+  "leave/getReport",
+  async (filters: LeaveReportFilters = {}, { rejectWithValue }) => {
+    try {
+      return await getLeaveReport(filters);
+    } catch (error: any) {
+      return rejectWithValue(
+        error.response?.data?.message || "Failed to fetch leave report",
+      );
+    }
+  },
+);
+
 // ---------- State ----------
 
 interface LeaveState {
@@ -175,6 +192,9 @@ interface LeaveState {
   balanceSummary: LeaveBalanceSummary | null; // NEW
 
   balanceSummaryLoading: boolean; // NEW
+
+  report: LeaveReport | null; // NEW
+  reportLoading: boolean; // NEW
 }
 
 const initialState: LeaveState = {
@@ -196,6 +216,8 @@ const initialState: LeaveState = {
   hasNextPage: false,
   hasPrevPage: false,
   error: null,
+  report: null, // NEW
+  reportLoading: false, // NEW
 };
 
 // Backend kabhi array bhejta hai, kabhi { data: [...] }
@@ -354,6 +376,21 @@ const leaveSlice = createSlice({
       .addCase(getLeaveBalanceSummaryThunk.rejected, (state, action) => {
         state.balanceSummaryLoading = false;
         state.balanceSummary = null;
+        state.error = action.payload as string;
+      })
+
+            // Leave Report (Leave Management table)
+      .addCase(getLeaveReportThunk.pending, (state) => {
+        state.reportLoading = true;
+        state.error = null;
+      })
+      .addCase(getLeaveReportThunk.fulfilled, (state, action) => {
+        state.reportLoading = false;
+        state.report = action.payload;
+      })
+      .addCase(getLeaveReportThunk.rejected, (state, action) => {
+        state.reportLoading = false;
+        state.report = null;
         state.error = action.payload as string;
       });
   },

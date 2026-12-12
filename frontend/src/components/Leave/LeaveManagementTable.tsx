@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import {
   Download,
   Plus,
@@ -21,153 +22,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-const months = [
-  "JAN",
-  "FEB",
-  "MAR",
-  "APR",
-  "MAY",
-  "JUN",
-  "JUL",
-  "AUG",
-  "SEP",
-  "OCT",
-  "NOV",
-  "DEC",
-];
+import {
+  LeaveReportEmployee,
+  MONTH_LABELS,
+} from "@/components/Leave/Leaveutils";
+import { getLeaveReportThunk } from "@/redux/features/Leave/leaveSlice";
+import BranchFilter from "@/components/FilterComponent/BranchFilter";
+import DepartmentFilter from "@/components/FilterComponent/DepartmentFilter";
+import EmployeeFilter from "@/components/FilterComponent/EmployeeFilter";
+import { useAccessControl } from "@/utils/Accesscontrol";
 
-// sabhi months null se shuru, sirf jo values di hain wo override hongi
-const mk = (over = {}) => ({
-  ...Object.fromEntries(months.map((m) => [m, null])),
-  ...over,
-});
-
-const employees = [
-  {
-    id: 1,
-    name: "Ashish Mathur",
-    doj: "17-Apr-25",
-    dol: "",
-    joiningMonth: 3,
-    monthly: mk({ SEP: 1, OCT: 0, NOV: 1, DEC: 0 }),
-    cf: 0,
-    credit: 5,
-    total: 5,
-    available: 2,
-    balance: 3,
-  },
-  {
-    id: 2,
-    name: "Monu Gehlot",
-    doj: "29-May-25",
-    dol: "",
-    joiningMonth: 4,
-    monthly: mk({ NOV: 2, DEC: 0 }),
-    cf: 0,
-    credit: 3,
-    total: 3,
-    available: 2,
-    balance: 1,
-  },
-  {
-    id: 3,
-    name: "Vishnu Yadav",
-    doj: "27-May-25",
-    dol: "13-Oct-25",
-    joiningMonth: 4,
-    leavingMonth: 9,
-    monthly: mk(),
-    cf: 0,
-    credit: 0,
-    total: 0,
-    available: 0,
-    balance: 0,
-  },
-  {
-    id: 4,
-    name: "Mitali Singh",
-    doj: "27-Nov-25",
-    dol: "",
-    joiningMonth: 10,
-    monthly: mk(),
-    cf: 0,
-    credit: 4,
-    total: 4,
-    available: 0,
-    balance: 4,
-  },
-  {
-    id: 5,
-    name: "Garima Verma",
-    doj: "11-Jun-25",
-    dol: "",
-    joiningMonth: 5,
-    monthly: mk(),
-    cf: 0,
-    credit: 0,
-    total: 0,
-    available: 0,
-    balance: 0,
-  },
-  {
-    id: 6,
-    name: "Abhishek Kumar",
-    doj: "15-Sep-25",
-    dol: "",
-    joiningMonth: 8,
-    monthly: mk(),
-    cf: 0,
-    credit: 0,
-    total: 0,
-    available: 0,
-    balance: 0,
-  },
-  {
-    id: 7,
-    name: "Kumari Cristi",
-    doj: "10-Jun-25",
-    dol: "",
-    joiningMonth: 5,
-    monthly: mk({ SEP: 1, OCT: 0, NOV: 0, DEC: 0 }),
-    cf: 0,
-    credit: 4,
-    total: 4,
-    available: 1,
-    balance: 3,
-  },
-  {
-    id: 8,
-    name: "Sannu Chaturedi",
-    doj: "10-Nov-25",
-    dol: "",
-    joiningMonth: 10,
-    monthly: mk(),
-    cf: 0,
-    credit: 5,
-    total: 5,
-    available: 0,
-    balance: 5,
-  },
-  {
-    id: 9,
-    name: "Anshika Chaurasiya",
-    doj: "30-Jun-25",
-    dol: "",
-    joiningMonth: 6,
-    monthly: mk(),
-    cf: 0,
-    credit: 0,
-    total: 0,
-    available: 0,
-    balance: 0,
-  },
-];
-
-const departmentGroups = [
-  { name: "HO", ids: [1, 2, 3, 4, 5, 6] },
-  { name: "SALES", ids: [7, 8] },
-  { name: "ADMIN", ids: [9] },
-];
+const months = MONTH_LABELS;
 
 // sticky left columns ki width (px). left offset inme se calculate hota hai
 const COL = { name: 190, doj: 96, dol: 96, tenure: 78 };
@@ -178,21 +43,35 @@ const LEFT = {
   tenure: COL.name + COL.doj + COL.dol,
 };
 
-// "17-Apr-25" -> Date
-function parseDate(value) {
-  if (!value) return null;
-  const [d, mon, yy] = value.split("-");
-  const mi = months.indexOf(mon?.toUpperCase());
-  if (mi < 0) return null;
-  const year = 2000 + Number(yy);
-  const date = new Date(year, mi, Number(d));
-  return isNaN(date.getTime()) ? null : date;
-}
+// Total columns: 4 (employment) + 12 (months) + 5 (annual) + 2 (comp off)
+const TOTAL_COLS = 4 + 12 + 5 + 2;
 
-function getTenure(doj, dol) {
-  const start = parseDate(doj);
+const NA_STRIPES: React.CSSProperties = {
+  backgroundImage:
+    "repeating-linear-gradient(45deg, #E5E7EB 0, #E5E7EB 4px, #F3F4F6 4px, #F3F4F6 8px)",
+};
+
+// ---------- Helpers ----------
+const toDate = (value?: string | null): Date | null => {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+// -> "17-Apr-25"
+const formatDate = (value?: string | null) => {
+  const d = toDate(value);
+  if (!d) return "";
+  const mon = months[d.getMonth()];
+  return `${String(d.getDate()).padStart(2, "0")}-${mon[0]}${mon
+    .slice(1)
+    .toLowerCase()}-${String(d.getFullYear()).slice(2)}`;
+};
+
+function getTenure(doj?: string | null, dol?: string | null) {
+  const start = toDate(doj);
   if (!start) return "—";
-  const end = parseDate(dol) ?? new Date();
+  const end = toDate(dol) ?? new Date();
   let totalMonths =
     (end.getFullYear() - start.getFullYear()) * 12 +
     (end.getMonth() - start.getMonth());
@@ -205,16 +84,49 @@ function getTenure(doj, dol) {
   return `${m}m`;
 }
 
-const isNotApplicable = (e, monthIdx) =>
-  monthIdx < e.joiningMonth ||
-  (e.leavingMonth !== undefined && monthIdx > e.leavingMonth);
+// Selected year me joining se pehle / leaving ke baad ka month
+const isNotApplicable = (
+  e: LeaveReportEmployee,
+  monthIdx: number,
+  year: number,
+) => {
+  const joined = toDate(e.doj);
+  const left = toDate(e.dol);
 
-const NA_STRIPES = {
-  backgroundImage:
-    "repeating-linear-gradient(45deg, #E5E7EB 0, #E5E7EB 4px, #F3F4F6 4px, #F3F4F6 8px)",
+  if (joined) {
+    const jy = joined.getFullYear();
+    if (jy > year) return true;
+    if (jy === year && monthIdx < joined.getMonth()) return true;
+  }
+  if (left) {
+    const ly = left.getFullYear();
+    if (ly < year) return true;
+    if (ly === year && monthIdx > left.getMonth()) return true;
+  }
+  return false;
 };
 
-function StatCard({ label, value, icon: Icon, bg }) {
+// Aane wale months (abhi tak hue hi nahi) ko blank dikhane ke liye
+const isFutureMonth = (monthIdx: number, year: number) => {
+  const now = new Date();
+  return (
+    year > now.getFullYear() ||
+    (year === now.getFullYear() && monthIdx > now.getMonth())
+  );
+};
+
+// ---------- Small components ----------
+function StatCard({
+  label,
+  value,
+  icon: Icon,
+  bg,
+}: {
+  label: string;
+  value: number | string;
+  icon: React.ElementType;
+  bg: string;
+}) {
   return (
     <div
       className="flex items-center gap-4 rounded-2xl px-4 py-4 shadow-md"
@@ -231,8 +143,14 @@ function StatCard({ label, value, icon: Icon, bg }) {
   );
 }
 
-function EmployeeRow({ employee }) {
-  const initial = employee.name.charAt(0).toUpperCase();
+function EmployeeRow({
+  employee,
+  year,
+}: {
+  employee: LeaveReportEmployee;
+  year: number;
+}) {
+  const initial = (employee.employeeName || "?").charAt(0).toUpperCase();
 
   return (
     <tr className="group h-11">
@@ -245,7 +163,7 @@ function EmployeeRow({ employee }) {
             {initial}
           </span>
           <span className="truncate text-sm font-semibold text-gray-900">
-            {employee.name}
+            {employee.employeeName}
           </span>
         </div>
       </td>
@@ -254,14 +172,14 @@ function EmployeeRow({ employee }) {
         className="sticky z-10 border-b border-r bg-white px-3 text-xs text-gray-600 group-hover:bg-green-50"
         style={{ left: LEFT.doj, minWidth: COL.doj, width: COL.doj }}
       >
-        {employee.doj || "—"}
+        {formatDate(employee.doj) || "—"}
       </td>
 
       <td
         className="sticky z-10 border-b border-r bg-white px-3 text-xs text-gray-600 group-hover:bg-green-50"
         style={{ left: LEFT.dol, minWidth: COL.dol, width: COL.dol }}
       >
-        {employee.dol || "—"}
+        {formatDate(employee.dol) || "—"}
       </td>
 
       <td
@@ -272,10 +190,7 @@ function EmployeeRow({ employee }) {
       </td>
 
       {months.map((month, idx) => {
-        const na = isNotApplicable(employee, idx);
-        const value = employee.monthly[month];
-
-        if (na) {
+        if (isNotApplicable(employee, idx, year)) {
           return (
             <td
               key={month}
@@ -286,7 +201,10 @@ function EmployeeRow({ employee }) {
           );
         }
 
-        if (value === null) {
+        const value = employee.months?.[idx] ?? 0;
+
+        // Aage ke month jinme koi leave nahi -> blank green
+        if (value === 0 && isFutureMonth(idx, year)) {
           return <td key={month} className="border-b border-r bg-green-50" />;
         }
 
@@ -305,7 +223,7 @@ function EmployeeRow({ employee }) {
 
       {/* Annual */}
       <td className="border-b border-r bg-amber-50/60 text-center text-sm text-gray-500">
-        {employee.cf}
+        {employee.carryForward}
       </td>
       <td className="border-b border-r bg-amber-50/60 text-center text-sm text-gray-700">
         {employee.credit}
@@ -316,13 +234,13 @@ function EmployeeRow({ employee }) {
       <td className="border-b border-r bg-yellow-50 text-center">
         <span
           className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold ${
-            employee.available > 0 ? "bg-red-100 text-red-600" : "text-gray-400"
+            employee.used > 0 ? "bg-red-100 text-red-600" : "text-gray-400"
           }`}
         >
-          {employee.available}
+          {employee.used}
         </span>
       </td>
-      <td className="border-b bg-green-50 text-center">
+      <td className="border-b border-r bg-green-50 text-center">
         <span
           className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold ${
             employee.balance > 0
@@ -333,17 +251,30 @@ function EmployeeRow({ employee }) {
           {employee.balance}
         </span>
       </td>
+
+      {/* Comp off */}
+      <td className="border-b border-r bg-violet-50/60 text-center text-sm text-gray-700">
+        {employee.compOff?.taken ?? 0}
+      </td>
+      <td className="border-b bg-violet-50 text-center">
+        <span
+          className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold ${
+            (employee.compOff?.balance ?? 0) > 0
+              ? "bg-violet-200 text-violet-800"
+              : "text-gray-400"
+          }`}
+        >
+          {employee.compOff?.balance ?? 0}
+        </span>
+      </td>
     </tr>
   );
 }
 
-function DepartmentRow({ name, count }) {
+function DepartmentRow({ name, count }: { name: string; count: number }) {
   return (
     <tr>
-      <td
-        colSpan={4 + months.length + 5}
-        className="border-b bg-green-100/70 px-3 py-1.5"
-      >
+      <td colSpan={TOTAL_COLS} className="border-b bg-green-100/70 px-3 py-1.5">
         <div className="sticky left-3 flex w-fit items-center gap-2">
           <span className="text-xs font-bold uppercase tracking-wide text-green-900">
             {name}
@@ -357,31 +288,102 @@ function DepartmentRow({ name, count }) {
   );
 }
 
+// ---------- Main ----------
 export default function LeaveManagementTable() {
-  const [year, setYear] = useState("2025");
-  const [search, setSearch] = useState("");
-  const [branch, setBranch] = useState("HO");
+  const dispatch = useDispatch<any>();
+  const { report, reportLoading, error } = useSelector((s: any) => s.leave);
 
-  const filteredEmployees = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
-    if (!keyword) return employees;
-    return employees.filter((e) => e.name.toLowerCase().includes(keyword));
+  const { can } = useAccessControl();
+  const canSeeFilters = can("ATTENDANCE_FILTERS"); // Leave ke liye alag permission ho to yahan badlo
+
+  const currentYear = new Date().getFullYear();
+  const [year, setYear] = useState(String(currentYear));
+  const [branch, setBranch] = useState("all");
+  const [department, setDepartment] = useState("all");
+  const [employee, setEmployee] = useState("all");
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  // Branch badalne par purana employee selection reset ho jaye
+  const handleBranchChange = (value: string) => {
+    setBranch(value);
+    setEmployee("all");
+  };
+
+  // Search par har key pe API na chale
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 400);
+    return () => clearTimeout(t);
   }, [search]);
 
-  const totals = useMemo(
-    () =>
-      filteredEmployees.reduce(
-        (acc, e) => ({
-          credit: acc.credit + e.total,
-          used: acc.used + e.available,
-          balance: acc.balance + e.balance,
-        }),
-        { credit: 0, used: 0, balance: 0 },
-      ),
-    [filteredEmployees],
+  useEffect(() => {
+    dispatch(
+      getLeaveReportThunk({
+        year: Number(year),
+        branchId: branch === "all" ? undefined : branch,
+        departmentId: department === "all" ? undefined : department,
+        employeeId: employee === "all" ? undefined : employee,
+        search: debouncedSearch || undefined,
+      }),
+    );
+  }, [dispatch, year, branch, department, employee, debouncedSearch]);
+
+  const departments = report?.departments ?? [];
+  const summary = report?.summary;
+  const prevYear = Number(year) - 1;
+  const yearOptions = [currentYear - 2, currentYear - 1, currentYear];
+
+  const allEmployees: LeaveReportEmployee[] = useMemo(
+    () => departments.flatMap((d: any) => d.employees),
+    [departments],
   );
 
-  const prevYear = Number(year) - 1;
+  // CSV export (jo table me dikh raha hai wahi)
+  const handleExport = () => {
+    const header = [
+      "Department",
+      "Staff Name",
+      "DOJ",
+      "DOL",
+      "Tenure",
+      ...months,
+      `C/F ${prevYear}`,
+      "Credit",
+      "Total",
+      "Used",
+      "Balance",
+      "Comp Off Taken",
+      "Comp Off Balance",
+    ];
+    const lines = departments.flatMap((d: any) =>
+      d.employees.map((e: LeaveReportEmployee) =>
+        [
+          d.name,
+          e.employeeName,
+          formatDate(e.doj),
+          formatDate(e.dol),
+          getTenure(e.doj, e.dol),
+          ...e.months,
+          e.carryForward,
+          e.credit,
+          e.total,
+          e.used,
+          e.balance,
+          e.compOff?.taken ?? 0,
+          e.compOff?.balance ?? 0,
+        ]
+          .map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`)
+          .join(","),
+      ),
+    );
+    const csv = [header.join(","), ...lines].join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `leave-report-${year}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="w-full space-y-4">
@@ -389,25 +391,25 @@ export default function LeaveManagementTable() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
           label="Employees"
-          value={filteredEmployees.length}
+          value={summary?.employees ?? 0}
           icon={Users}
           bg="#B8E6FE"
         />
         <StatCard
           label="Total Credit"
-          value={totals.credit}
+          value={summary?.totalCredit ?? 0}
           icon={Wallet}
           bg="#DDD6FE"
         />
         <StatCard
           label="Leaves Used"
-          value={totals.used}
+          value={summary?.leavesUsed ?? 0}
           icon={CalendarMinus}
           bg="#FFD8A8"
         />
         <StatCard
           label="Balance"
-          value={totals.balance}
+          value={summary?.balance ?? 0}
           icon={CalendarCheck}
           bg="#B9F5D0"
         />
@@ -421,25 +423,28 @@ export default function LeaveManagementTable() {
         {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-gray-50/70 p-3">
           <div className="flex flex-wrap items-center gap-2">
-            <Select value={branch} onValueChange={setBranch}>
-              <SelectTrigger className="h-9 w-[130px] bg-white">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="HO">HO</SelectItem>
-                <SelectItem value="Delhi">Delhi</SelectItem>
-                <SelectItem value="Mumbai">Mumbai</SelectItem>
-              </SelectContent>
-            </Select>
+            {canSeeFilters && (
+              <>
+                <BranchFilter value={branch} onChange={handleBranchChange} />
+                <DepartmentFilter value={department} onChange={setDepartment} />
+                <EmployeeFilter
+                  value={employee}
+                  onChange={setEmployee}
+                  branchId={branch}
+                />
+              </>
+            )}
 
             <Select value={year} onValueChange={setYear}>
               <SelectTrigger className="h-9 w-[110px] bg-white font-semibold">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="2024">2024</SelectItem>
-                <SelectItem value="2025">2025</SelectItem>
-                <SelectItem value="2026">2026</SelectItem>
+                {yearOptions.map((y) => (
+                  <SelectItem key={y} value={String(y)}>
+                    {y}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
 
@@ -458,7 +463,12 @@ export default function LeaveManagementTable() {
           </div>
 
           <div className="flex items-center gap-2">
-            <Button variant="outline" className="h-9 gap-2 bg-white">
+            <Button
+              variant="outline"
+              className="h-9 gap-2 bg-white"
+              onClick={handleExport}
+              disabled={!allEmployees.length}
+            >
               <Download size={16} />
               Export
             </Button>
@@ -470,8 +480,12 @@ export default function LeaveManagementTable() {
         </div>
 
         {/* Table */}
-        <div className="max-h-[68vh] w-full overflow-auto">
-          <table className="w-full min-w-[1250px] border-separate border-spacing-0">
+        <div
+          className={`max-h-[68vh] w-full overflow-auto transition-opacity ${
+            reportLoading ? "opacity-60" : "opacity-100"
+          }`}
+        >
+          <table className="w-full min-w-[1400px] border-separate border-spacing-0">
             <thead>
               {/* Group header */}
               <tr className="h-9">
@@ -489,9 +503,15 @@ export default function LeaveManagementTable() {
                 </th>
                 <th
                   colSpan={5}
-                  className="sticky top-0 z-20 border-b bg-amber-100 text-xs font-extrabold uppercase tracking-wide text-amber-900"
+                  className="sticky top-0 z-20 border-b border-r bg-amber-100 text-xs font-extrabold uppercase tracking-wide text-amber-900"
                 >
                   Paid leaves (annual)
+                </th>
+                <th
+                  colSpan={2}
+                  className="sticky top-0 z-20 border-b bg-violet-100 text-xs font-extrabold uppercase tracking-wide text-violet-900"
+                >
+                  Comp off
                 </th>
               </tr>
 
@@ -553,17 +573,45 @@ export default function LeaveManagementTable() {
                 <th className="sticky top-9 z-20 min-w-[72px] border-b border-r bg-yellow-100 text-[10px] font-bold uppercase text-yellow-900">
                   Available
                 </th>
-                <th className="sticky top-9 z-20 min-w-[72px] border-b bg-green-100 text-[10px] font-bold uppercase text-green-900">
+                <th className="sticky top-9 z-20 min-w-[72px] border-b border-r bg-green-100 text-[10px] font-bold uppercase text-green-900">
+                  Balance
+                </th>
+                <th className="sticky top-9 z-20 min-w-[64px] border-b border-r bg-violet-50 text-[10px] font-bold uppercase text-violet-900">
+                  Taken
+                </th>
+                <th className="sticky top-9 z-20 min-w-[72px] border-b bg-violet-100 text-[10px] font-bold uppercase text-violet-900">
                   Balance
                 </th>
               </tr>
             </thead>
 
             <tbody>
-              {filteredEmployees.length === 0 && (
+              {reportLoading && !report && (
                 <tr>
                   <td
-                    colSpan={4 + months.length + 5}
+                    colSpan={TOTAL_COLS}
+                    className="px-4 py-12 text-center text-sm text-muted-foreground"
+                  >
+                    Loading...
+                  </td>
+                </tr>
+              )}
+
+              {!reportLoading && error && !report && (
+                <tr>
+                  <td
+                    colSpan={TOTAL_COLS}
+                    className="px-4 py-12 text-center text-sm text-red-600"
+                  >
+                    {error}
+                  </td>
+                </tr>
+              )}
+
+              {report && allEmployees.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={TOTAL_COLS}
                     className="px-4 py-12 text-center text-sm text-muted-foreground"
                   >
                     No employees found.
@@ -571,24 +619,18 @@ export default function LeaveManagementTable() {
                 </tr>
               )}
 
-              {departmentGroups.map((group) => {
-                const groupEmployees = filteredEmployees.filter((e) =>
-                  group.ids.includes(e.id),
-                );
-                if (!groupEmployees.length) return null;
-
-                return (
-                  <React.Fragment key={group.name}>
-                    <DepartmentRow
-                      name={group.name}
-                      count={groupEmployees.length}
+              {departments.map((group: any) => (
+                <React.Fragment key={group.name}>
+                  <DepartmentRow name={group.name} count={group.count} />
+                  {group.employees.map((emp: LeaveReportEmployee) => (
+                    <EmployeeRow
+                      key={emp.employeeId}
+                      employee={emp}
+                      year={Number(year)}
                     />
-                    {groupEmployees.map((employee) => (
-                      <EmployeeRow key={employee.id} employee={employee} />
-                    ))}
-                  </React.Fragment>
-                );
-              })}
+                  ))}
+                </React.Fragment>
+              ))}
             </tbody>
           </table>
         </div>
@@ -611,7 +653,7 @@ export default function LeaveManagementTable() {
           </div>
 
           <div className="flex items-center gap-4">
-            <span>Total employees: {filteredEmployees.length}</span>
+            <span>Total employees: {summary?.employees ?? 0}</span>
             <span>Year: {year}</span>
           </div>
         </div>

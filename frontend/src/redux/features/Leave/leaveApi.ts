@@ -1,6 +1,8 @@
 import {
   ApplyLeavePayload,
   LeaveFilters,
+  LeaveReport,
+  LeaveReportFilters,
   UpdateLeaveStatusPayload,
 } from "@/components/Leave/Leaveutils";
 import axiosInstance from "@/utils/axiosInstance";
@@ -245,6 +247,19 @@ export const getLeaveBalanceSummary = async (
     );
   } catch (error: any) {
     logError("Get Leave Balance Summary Error", error);
+    throw error;
+  }
+};
+
+// Leave Management report (month-wise table + cards)
+export const getLeaveReport = async (filters: LeaveReportFilters = {}) => {
+  try {
+    const response = await axiosInstance.get("/leaves/report", {
+      params: filters,
+    });
+    return unwrap<LeaveReport>(response, "Failed to fetch leave report");
+  } catch (error: any) {
+    logError("Get Leave Report Error", error);
     throw error;
   }
 };
