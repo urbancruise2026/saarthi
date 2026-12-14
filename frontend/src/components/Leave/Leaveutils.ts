@@ -51,6 +51,76 @@ export interface Holiday {
   date: string;
 }
 
+// ---------- Leave Management report ----------
+export interface LeaveReportCompOff {
+  months: number[]; // index 0 = JAN ... 11 = DEC
+  taken: number;
+  balance: number;
+}
+
+export interface LeaveReportEmployee {
+  employeeId: number;
+  employeeCode: string | null;
+  employeeName: string;
+  department: string | null;
+  branch: string | null;
+  doj: string | null;
+  dol: string | null;
+  months: number[]; // index 0 = JAN ... 11 = DEC (leave liya)
+  carryForward: number;
+  credit: number;
+  total: number;
+  used: number;
+  balance: number;
+  compOff: LeaveReportCompOff;
+}
+
+export interface LeaveReportDepartment {
+  name: string;
+  count: number;
+  employees: LeaveReportEmployee[];
+}
+
+export interface LeaveReportSummary {
+  employees: number;
+  carryForward: number;
+  totalCredit: number;
+  leavesUsed: number;
+  balance: number;
+  compOffBalance: number;
+}
+
+export interface LeaveReport {
+  year: number;
+  summary: LeaveReportSummary;
+  departments: LeaveReportDepartment[];
+}
+
+export interface LeaveReportFilters {
+  year?: number;
+  branchId?: number | string;
+  departmentId?: number | string;
+  managerId?: number | string;
+  employeeId?: number | string;
+  search?: string;
+}
+
+// Table ke month headers (index 0 = JAN)
+export const MONTH_LABELS = [
+  "JAN",
+  "FEB",
+  "MAR",
+  "APR",
+  "MAY",
+  "JUN",
+  "JUL",
+  "AUG",
+  "SEP",
+  "OCT",
+  "NOV",
+  "DEC",
+];
+
 export const LEAVE_TYPES = [
   "Holiday Leaves (HL)",
   "Personal Leaves (PL)",
