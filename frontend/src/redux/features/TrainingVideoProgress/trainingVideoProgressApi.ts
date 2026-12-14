@@ -30,6 +30,10 @@ export interface ProgressReportRow {
   max_speed: number;
   completed_at: string | null;
   completed: 0 | 1;
+  file_name: string | null;
+  real_skipped_sec: number;
+  muted_sec: number;
+  watched_ranges: string | null;
 }
 
 export interface ReportFilters {

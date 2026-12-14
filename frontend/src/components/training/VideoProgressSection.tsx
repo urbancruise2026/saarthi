@@ -12,6 +12,7 @@ type Props = { employeeId: string; employeeName: string };
 
 const HEADINGS = [
   "Video",
+  "File Name",
   "Pass",
   "Watched",
   "Not Watched",
@@ -20,6 +21,8 @@ const HEADINGS = [
   "Seek Back",
   "Max Speed",
   "Time Spent",
+  "Mute Time",
+  "Video Parts",
   "Status",
 ];
 
@@ -28,7 +31,33 @@ const fmtSec = (s?: number) => {
   const n = Math.max(0, Math.round(Number(s) || 0));
   return `${Math.floor(n / 60)}m ${String(n % 60).padStart(2, "0")}s`;
 };
+const clock = (s: number) =>
+  `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
+const getParts = (ranges: string | null, total: number) => {
+  const parts: { from: number; to: number; type: string }[] = [];
+  let cur = 0;
+  (ranges ? ranges.split(",") : []).forEach((r) => {
+    const [a, b] = r.split("-").map(Number);
+    if (a - cur >= 2) parts.push({ from: cur, to: a, type: "Chhoda" });
+    parts.push({ from: a, to: b, type: "Dekha" });
+    cur = b;
+  });
+  if (total - cur >= 2) parts.push({ from: cur, to: total, type: "Baaki" });
+  return parts;
+};
+
+const PART_COLOR: Record<string, string> = {
+  Dekha: "text-green-700",
+  Chhoda: "text-red-600",
+  Baaki: "text-slate-500",
+};
+
+const BAR_COLOR: Record<string, string> = {
+  Dekha: "bg-green-600",
+  Chhoda: "bg-red-500",
+  Baaki: "bg-slate-300",
+};
 export default function VideoProgressSection({
   employeeId,
   employeeName,
@@ -90,6 +119,12 @@ export default function VideoProgressSection({
                   >
                     {v.video}
                   </td>
+                  <td
+                    className="max-w-[220px] truncate px-4 py-2.5 text-slate-700"
+                    title={v.file_name ?? ""}
+                  >
+                    {v.file_name || "-"}
+                  </td>
                   <td className="px-4 py-2.5">
                     <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-700">
                       Pass {v.pass_no}
@@ -120,10 +155,47 @@ export default function VideoProgressSection({
                       {v.skip_count}
                     </span>
                   </td>
-                  <td className="px-4 py-2.5">{fmtSec(v.forward_jump_sec)}</td>
+                  <td className="px-4 py-2.5">{fmtSec(v.real_skipped_sec)}</td>{" "}
                   <td className="px-4 py-2.5">{v.seek_back_count}</td>
                   <td className="px-4 py-2.5">{Number(v.max_speed)}x</td>
                   <td className="px-4 py-2.5">{fmtSec(v.time_spent_sec)}</td>
+                  <td className="px-4 py-2.5">{fmtSec(v.muted_sec)}</td>
+                  <td className="px-4 py-2.5">
+                    <td className="px-4 py-2.5">
+                      <div className="relative h-3 w-56 overflow-hidden rounded bg-slate-100">
+                        {getParts(v.watched_ranges, Number(v.total_sec)).map(
+                          (p) => (
+                            <span
+                              key={`${p.from}-${p.type}`}
+                              title={`${clock(p.from)} - ${clock(p.to)} ${p.type}`}
+                              className={`absolute top-0 h-full ${BAR_COLOR[p.type]}`}
+                              style={{
+                                left: `${(p.from / Number(v.total_sec)) * 100}%`,
+                                width: `${((p.to - p.from) / Number(v.total_sec)) * 100}%`,
+                              }}
+                            />
+                          ),
+                        )}
+                      </div>
+                      <details className="mt-1 text-xs">
+                        <summary className="cursor-pointer text-slate-500">
+                          Time dekhein
+                        </summary>
+                        <div className="max-h-40 overflow-y-auto">
+                          {getParts(v.watched_ranges, Number(v.total_sec)).map(
+                            (p) => (
+                              <p
+                                key={`${p.from}-${p.type}`}
+                                className={PART_COLOR[p.type]}
+                              >
+                                {clock(p.from)} - {clock(p.to)} {p.type}
+                              </p>
+                            ),
+                          )}
+                        </div>
+                      </details>
+                    </td>
+                  </td>
                   <td className="px-4 py-2.5">
                     {Number(v.completed) === 1 ? (
                       <span className="flex items-center gap-1 text-xs font-bold text-green-700">

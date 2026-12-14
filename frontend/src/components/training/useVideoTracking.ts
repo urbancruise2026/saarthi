@@ -35,10 +35,24 @@ export function useVideoTracking(
     let seekBackCount = 0;
     let maxRate = 1;
     let ignoreSeek = false;
-
-    // asli chalne ka time (pause ka time count nahi hoga)
+    let seekFrom: number | null = null; // drag kahan se shuru hua
+    let seekTimer: ReturnType<typeof setTimeout> | undefined;
     let playTime = 0;
     let playStartedAt: number | null = null;
+    let mutedTime = 0;
+    let isMuted = v.muted || v.volume === 0;
+
+    const commitSeek = () => {
+      if (seekFrom === null) return;
+      const jump = v.currentTime - seekFrom;
+      seekFrom = null;
+      if (jump > 2) {
+        skipCount += 1;
+        skippedSeconds += jump;
+      } else if (jump < -2) {
+        seekBackCount += 1;
+      }
+    };
 
     const closeSegment = () => {
       if (seg && seg.end - seg.start > 0.5) pending.push([seg.start, seg.end]);
@@ -48,12 +62,15 @@ export function useVideoTracking(
     const collectPlayTime = () => {
       if (playStartedAt !== null) {
         const now = Date.now();
-        playTime += (now - playStartedAt) / 1000;
+        const delta = (now - playStartedAt) / 1000;
+        playTime += delta;
+        if (isMuted) mutedTime += delta;
         playStartedAt = now;
       }
     };
 
     const flush = (unloading = false) => {
+      if (unloading) commitSeek();
       // chalte hue segment ko bhi bhej do, lekin jaari rakho
       const live = seg && !v.paused ? { ...seg } : null;
       if (seg && seg.end - seg.start > 0.5) {
@@ -78,11 +95,13 @@ export function useVideoTracking(
         seekBackCount,
         maxPlaybackRate: maxRate,
         wallClockSeconds: playTime,
+        mutedSeconds: mutedTime,
       };
       skipCount = 0;
       skippedSeconds = 0;
       seekBackCount = 0;
       playTime = 0;
+      mutedTime = 0;
 
       if (unloading) {
         // tab band hone par bhi request puri ho
@@ -126,21 +145,23 @@ export function useVideoTracking(
     };
 
     const onSeeking = () => {
+      clearTimeout(seekTimer);
       closeSegment();
       if (ignoreSeek) return; // resume wala seek, skip nahi
-      const jump = v.currentTime - lastTime;
-      if (jump > 2) {
-        skipCount += 1;
-        skippedSeconds += jump;
-      } else if (jump < -2) {
-        seekBackCount += 1;
-      }
+      if (seekFrom === null) seekFrom = lastTime;
     };
 
     const onSeeked = () => {
       ignoreSeek = false;
       lastTime = v.currentTime;
       if (!v.paused) seg = { start: v.currentTime, end: v.currentTime };
+      clearTimeout(seekTimer);
+      seekTimer = setTimeout(commitSeek, 800); // drag rukne ka wait
+    };
+
+    const onVolumeChange = () => {
+      collectPlayTime(); // pehle purani state ka time jodo
+      isMuted = v.muted || v.volume === 0;
     };
 
     const onPauseOrEnd = () => {
@@ -151,7 +172,12 @@ export function useVideoTracking(
     };
 
     const onHidden = () => {
-      if (document.visibilityState === "hidden") flush(true);
+      if (document.visibilityState !== "hidden") return;
+      if (!v.paused) {
+        v.pause();
+      } else {
+        flush(true);
+      }
     };
     const onPageHide = () => flush(true);
 
@@ -160,6 +186,7 @@ export function useVideoTracking(
     v.addEventListener("timeupdate", onTimeUpdate);
     v.addEventListener("seeking", onSeeking);
     v.addEventListener("seeked", onSeeked);
+    v.addEventListener("volumechange", onVolumeChange);
     v.addEventListener("pause", onPauseOrEnd);
     v.addEventListener("ended", onPauseOrEnd);
     document.addEventListener("visibilitychange", onHidden);
@@ -169,6 +196,7 @@ export function useVideoTracking(
 
     return () => {
       clearInterval(timer);
+      clearTimeout(seekTimer);
       closeSegment();
       flush(true);
       v.removeEventListener("loadedmetadata", onLoadedMetadata);
@@ -176,6 +204,7 @@ export function useVideoTracking(
       v.removeEventListener("timeupdate", onTimeUpdate);
       v.removeEventListener("seeking", onSeeking);
       v.removeEventListener("seeked", onSeeked);
+      v.removeEventListener("volumechange", onVolumeChange);
       v.removeEventListener("pause", onPauseOrEnd);
       v.removeEventListener("ended", onPauseOrEnd);
       document.removeEventListener("visibilitychange", onHidden);

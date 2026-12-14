@@ -89,15 +89,16 @@ export const saveProgress = async ({
     // session: delta add
     await conn.execute(
       `INSERT INTO training_video_sessions
-         (id, pass_id, watch_time_seconds, skip_count, skipped_seconds,
-          seek_back_count, max_playback_rate)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE
-         watch_time_seconds = watch_time_seconds + VALUES(watch_time_seconds),
-         skip_count         = skip_count + VALUES(skip_count),
-         skipped_seconds    = skipped_seconds + VALUES(skipped_seconds),
-         seek_back_count    = seek_back_count + VALUES(seek_back_count),
-         max_playback_rate  = GREATEST(max_playback_rate, VALUES(max_playback_rate))`,
+     (id, pass_id, watch_time_seconds, skip_count, skipped_seconds,
+      seek_back_count, max_playback_rate, muted_seconds)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+   ON DUPLICATE KEY UPDATE
+     watch_time_seconds = watch_time_seconds + VALUES(watch_time_seconds),
+     skip_count         = skip_count + VALUES(skip_count),
+     skipped_seconds    = skipped_seconds + VALUES(skipped_seconds),
+     seek_back_count    = seek_back_count + VALUES(seek_back_count),
+     max_playback_rate  = GREATEST(max_playback_rate, VALUES(max_playback_rate)),
+     muted_seconds      = muted_seconds + VALUES(muted_seconds)`,
       [
         sessionId,
         pass.passId,
@@ -106,6 +107,7 @@ export const saveProgress = async ({
         skippedSeconds,
         seekBackCount,
         maxPlaybackRate,
+        mutedSeconds,
       ],
     );
 
@@ -236,9 +238,27 @@ export const getProgressReport = async ({
 
   // LIMIT/OFFSET ke liye query() use kiya (execute me number issue aata hai)
   const [rows] = await pool.query(
-    `SELECT * FROM v_video_pass_report ${where}
-     ORDER BY employee, module_id, pass_no
-     LIMIT ? OFFSET ?`,
+    `SELECT r.*, m.file_name,
+          COALESCE(g.real_skipped_sec, 0) AS real_skipped_sec,
+          g.watched_ranges,
+          COALESCE(s.muted_sec, 0) AS muted_sec
+   FROM (SELECT * FROM v_video_pass_report ${where}) r
+   LEFT JOIN training_modules m ON m.id = r.module_id
+   LEFT JOIN (
+     SELECT pass_id,
+            MAX(end_sec) - SUM(end_sec - start_sec) AS real_skipped_sec,
+            GROUP_CONCAT(CONCAT(ROUND(start_sec), '-', ROUND(end_sec))
+                         ORDER BY start_sec) AS watched_ranges
+     FROM training_video_ranges
+     GROUP BY pass_id
+   ) g ON g.pass_id = r.pass_id
+   LEFT JOIN (
+     SELECT pass_id, SUM(muted_seconds) AS muted_sec
+     FROM training_video_sessions
+     GROUP BY pass_id
+   ) s ON s.pass_id = r.pass_id
+   ORDER BY r.employee, r.module_id, r.pass_no
+   LIMIT ? OFFSET ?`,
     [...params, limit, offset],
   );
   return rows;

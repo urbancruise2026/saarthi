@@ -4,6 +4,7 @@ import {
   createMapAnswers,
   getMapAnswers,
   getAllMapAnswers,
+  hasSubmittedMapAnswers, 
 } from "./trainingGoogleMap.Model.js";
 
 const ALLOWED_MODULES = ["google_map_1", "google_map_2"];
