@@ -9,6 +9,7 @@ import {
 } from "./attendance.contrroler.js";
 import { verifyJWT } from "../../middlewares/auth.middleware.js";
 
+// router configuatioons
 const router = Router();
 
 router
