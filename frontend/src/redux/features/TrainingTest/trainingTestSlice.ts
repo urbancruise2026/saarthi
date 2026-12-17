@@ -8,10 +8,11 @@ import {
   startTestApi,
   submitTestApi,
   type AdminQuestionsData,
-  type StartTestData,
+  type McqInput,
   type SubmitTestPayload,
   type TestAttemptResult,
   type TestParams,
+  type TestState,
   type TestStatusInfo,
 } from "./trainingTestApi";
 
@@ -55,7 +56,7 @@ export const getTestStatus = createAsyncThunk<
   }
 });
 
-export const startTest = createAsyncThunk<StartTestData, TestParams, ThunkCfg>(
+export const startTest = createAsyncThunk<TestState, TestParams, ThunkCfg>(
   "trainingTest/start",
   async (params, { rejectWithValue }) => {
     try {
@@ -67,7 +68,7 @@ export const startTest = createAsyncThunk<StartTestData, TestParams, ThunkCfg>(
 );
 
 export const submitTest = createAsyncThunk<
-  { count: number },
+  TestState,
   SubmitTestPayload,
   ThunkCfg
 >("trainingTest/submit", async (payload, { rejectWithValue }) => {
@@ -91,8 +92,8 @@ export const getTestQuestionsAdmin = createAsyncThunk<
 });
 
 export const saveTestQuestions = createAsyncThunk<
-  { count: number; durationMinutes: number },
-  TestParams & { questions: string[]; durationMinutes: number },
+  { count: number },
+  TestParams & { questions: McqInput[] },
   ThunkCfg
 >("trainingTest/saveQuestions", async (payload, { rejectWithValue }) => {
   try {
@@ -145,27 +146,22 @@ const trainingTestSlice = createSlice({
       })
       .addCase(startTest.fulfilled, (state, action) => {
         const { subDepartment, moduleKey } = action.meta.arg;
-        const k = testStatusKey(subDepartment, moduleKey);
-        state.statusByModule[k] = {
-          ...(state.statusByModule[k] ?? {
+        const key = testStatusKey(subDepartment, moduleKey);
+        const s = state.statusByModule[key];
+        const status = action.payload.done ? "submitted" : "in_progress";
+        if (s) s.status = status;
+        else
+          state.statusByModule[key] = {
+            status,
             durationMinutes: 0,
             questionCount: 0,
-          }),
-          status: "in_progress",
-          remainingSeconds: action.payload.remainingSeconds,
-        } as TestStatusInfo;
+            remainingSeconds: null,
+          };
       })
       .addCase(submitTest.fulfilled, (state, action) => {
         const { subDepartment, moduleKey } = action.meta.arg;
-        const k = testStatusKey(subDepartment, moduleKey);
-        state.statusByModule[k] = {
-          ...(state.statusByModule[k] ?? {
-            durationMinutes: 0,
-            questionCount: 0,
-          }),
-          status: "submitted",
-          remainingSeconds: null,
-        } as TestStatusInfo;
+        const s = state.statusByModule[testStatusKey(subDepartment, moduleKey)];
+        if (s && action.payload.done) s.status = "submitted";
       })
 
       .addCase(getAllTestResults.pending, (state) => {

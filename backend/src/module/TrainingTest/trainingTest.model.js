@@ -1,313 +1,307 @@
-// import { pool } from "../../config/mySqlDB.js";
+import { pool } from "../../config/mySqlDB.js";
 
-// /* ---------- QUESTIONS + SETTINGS ---------- */
-// export const getTestQuestions = async ({
-//   department,
-//   subDepartment,
-//   moduleKey,
-// }) => {
-//   const [rows] = await pool.query(
-//     `SELECT id, question_text AS text
-//      FROM training_test_questions
-//      WHERE department = ? AND sub_department = ? AND module_key = ?
-//      ORDER BY sort_order, id`,
-//     [department, subDepartment, moduleKey],
-//   );
-//   return rows;
-// };
+export const Q_SECONDS = 30;
+const GRACE = 3; // network delay
 
-// export const getTestDuration = async ({
-//   department,
-//   subDepartment,
-//   moduleKey,
-// }) => {
-//   const [rows] = await pool.query(
-//     `SELECT duration_minutes FROM training_test_settings
-//      WHERE department = ? AND sub_department = ? AND module_key = ? LIMIT 1`,
-//     [department, subDepartment, moduleKey],
-//   );
-//   return rows[0]?.duration_minutes ?? null;
-// };
+/* ---------- QUESTIONS ---------- */
+export const getTestQuestions = async ({
+  department,
+  subDepartment,
+  moduleKey,
+}) => {
+  const [qs] = await pool.query(
+    `SELECT id, question_text AS text
+     FROM training_test_questions
+     WHERE department = ? AND sub_department = ? AND module_key = ? AND is_active = 1
+     ORDER BY sort_order, id`,
+    [department, subDepartment, moduleKey],
+  );
+  if (!qs.length) return [];
 
-// // Questions UPDATE/INSERT/DELETE (id na badle) + duration upsert, ek transaction me
-// export const replaceTestQuestions = async ({
-//   department,
-//   subDepartment,
-//   moduleKey,
-//   questions,
-//   durationMinutes,
-// }) => {
-//   const conn = await pool.getConnection();
-//   try {
-//     await conn.beginTransaction();
+  const [opts] = await pool.query(
+    `SELECT id, question_id, option_text, is_correct
+     FROM training_test_options
+     WHERE question_id IN (?)
+     ORDER BY question_id, option_no`,
+    [qs.map((q) => q.id)],
+  );
 
-//     const [existing] = await conn.query(
-//       `SELECT id FROM training_test_questions
-//        WHERE department = ? AND sub_department = ? AND module_key = ?
-//        ORDER BY sort_order, id`,
-//       [department, subDepartment, moduleKey],
-//     );
+  const byQ = new Map();
+  for (const o of opts) {
+    if (!byQ.has(o.question_id)) byQ.set(o.question_id, []);
+    byQ.get(o.question_id).push(o);
+  }
 
-//     for (let i = 0; i < questions.length && i < existing.length; i++) {
-//       await conn.query(
-//         `UPDATE training_test_questions SET question_text = ?, sort_order = ? WHERE id = ?`,
-//         [questions[i], i + 1, existing[i].id],
-//       );
-//     }
+  return qs
+    .map((q) => {
+      const list = byQ.get(q.id) ?? [];
+      return {
+        id: q.id,
+        text: q.text,
+        options: list.map((o) => o.option_text),
+        optionIds: list.map((o) => o.id), // internal: index -> option_id
+        correct: list.findIndex((o) => o.is_correct === 1),
+      };
+    })
+    .filter((q) => q.options.length === 4);
+};
 
-//     if (questions.length > existing.length) {
-//       const values = questions
-//         .slice(existing.length)
-//         .map((q, i) => [
-//           department,
-//           subDepartment,
-//           moduleKey,
-//           q,
-//           existing.length + i + 1,
-//         ]);
-//       await conn.query(
-//         `INSERT INTO training_test_questions
-//          (department, sub_department, module_key, question_text, sort_order)
-//          VALUES ?`,
-//         [values],
-//       );
-//     }
+// Purane questions delete nahi karte (responses ka FK + history), sirf is_active = 0
+export const replaceTestQuestions = async ({
+  department,
+  subDepartment,
+  moduleKey,
+  questions,
+}) => {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.query(
+      `UPDATE training_test_questions SET is_active = 0
+       WHERE department = ? AND sub_department = ? AND module_key = ? AND is_active = 1`,
+      [department, subDepartment, moduleKey],
+    );
 
-//     if (existing.length > questions.length) {
-//       const removeIds = existing.slice(questions.length).map((r) => r.id);
-//       await conn.query(`DELETE FROM training_test_questions WHERE id IN (?)`, [
-//         removeIds,
-//       ]);
-//     }
+    for (let i = 0; i < questions.length; i++) {
+      const q = questions[i];
+      const [r] = await conn.query(
+        `INSERT INTO training_test_questions
+         (department, sub_department, module_key, question_text, sort_order, is_active)
+         VALUES (?, ?, ?, ?, ?, 1)`,
+        [department, subDepartment, moduleKey, q.text.trim(), i + 1],
+      );
+      await conn.query(
+        `INSERT INTO training_test_options (question_id, option_no, option_text, is_correct) VALUES ?`,
+        [
+          q.options.map((o, idx) => [
+            r.insertId,
+            idx,
+            String(o).trim(),
+            idx === q.correct ? 1 : 0,
+          ]),
+        ],
+      );
+    }
 
-//     await conn.query(
-//       `INSERT INTO training_test_settings (department, sub_department, module_key, duration_minutes)
-//        VALUES (?, ?, ?, ?)
-//        ON DUPLICATE KEY UPDATE duration_minutes = VALUES(duration_minutes)`,
-//       [department, subDepartment, moduleKey, durationMinutes],
-//     );
+    await conn.commit();
+    return { count: questions.length };
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+};
 
-//     await conn.commit();
-//     return { count: questions.length, durationMinutes };
-//   } catch (err) {
-//     await conn.rollback();
-//     throw err;
-//   } finally {
-//     conn.release();
-//   }
-// };
+/* ---------- ATTEMPTS ---------- */
+export const getAttempt = async ({
+  employeeId,
+  department,
+  subDepartment,
+  moduleKey,
+}) => {
+  const [rows] = await pool.query(
+    `SELECT id, status FROM training_test_attempts
+     WHERE employee_id = ? AND department = ? AND sub_department = ? AND module_key = ? LIMIT 1`,
+    [employeeId, department, subDepartment, moduleKey],
+  );
+  return rows[0] ?? null;
+};
 
-// /* ---------- ATTEMPTS ---------- */
-// // elapsed_seconds DB ke apne NOW() se nikalta hai -> timezone ka jhanjhat nahi
-// export const getAttempt = async ({
-//   employeeId,
-//   department,
-//   subDepartment,
-//   moduleKey,
-// }) => {
-//   const [rows] = await pool.query(
-//     `SELECT id, status, started_at, submitted_at,
-//             TIMESTAMPDIFF(SECOND, started_at, NOW()) AS elapsed_seconds
-//      FROM training_test_attempts
-//      WHERE employee_id = ? AND department = ? AND sub_department = ? AND module_key = ?
-//      LIMIT 1`,
-//     [employeeId, department, subDepartment, moduleKey],
-//   );
-//   return rows[0] ?? null;
-// };
+export const createAttempt = async (p) => {
+  await pool.query(
+    `INSERT IGNORE INTO training_test_attempts
+     (employee_id, department, sub_department, module_key, started_at, question_started_at, current_index, status)
+     VALUES (?, ?, ?, ?, NOW(), NOW(), 0, 'in_progress')`,
+    [p.employeeId, p.department, p.subDepartment, p.moduleKey],
+  );
+  return getAttempt(p);
+};
 
-// // UNIQUE key + INSERT IGNORE: do tab se ek saath start karne par bhi ek hi attempt banega
-// export const createAttempt = async (p) => {
-//   await pool.query(
-//     `INSERT IGNORE INTO training_test_attempts
-//      (employee_id, department, sub_department, module_key, started_at, status)
-//      VALUES (?, ?, ?, ?, NOW(), 'in_progress')`,
-//     [p.employeeId, p.department, p.subDepartment, p.moduleKey],
-//   );
-//   return getAttempt(p);
-// };
+/* ---------- SCORE ---------- */
+// Ek attempt ka score: sahi / galat / total.
+// total = us attempt ke responses ki ginti. Test poora hone par har question ki
+// ek row ban chuki hoti hai (khali jawab ki option_id NULL), isliye baad me
+// admin questions badal de to bhi purane attempt ka total sahi rehta hai.
+export const getScore = async (attemptId) => {
+  const [[row]] = await pool.query(
+    `SELECT
+       (SELECT COUNT(DISTINCT r.question_id)
+          FROM training_test_responses r
+         WHERE r.attempt_id = ?) AS total,
+       (SELECT COUNT(DISTINCT r.question_id)
+          FROM training_test_responses r
+          JOIN training_test_options o
+            ON o.id = r.option_id AND o.question_id = r.question_id
+         WHERE r.attempt_id = ? AND o.is_correct = 1) AS correctCount`,
+    [attemptId, attemptId],
+  );
+  const total = Number(row?.total ?? 0);
+  const correctCount = Number(row?.correctCount ?? 0);
+  return {
+    correctCount,
+    wrongCount: Math.max(0, total - correctCount),
+    total,
+  };
+};
 
-// // Attempt ko final karo (submitted / auto_submitted) + answers save. Sirf ek hi baar chalega.
-// export const finalizeAttempt = async ({
-//   attemptId,
-//   employeeId,
-//   department,
-//   subDepartment,
-//   moduleKey,
-//   rows, // [{ questionId, question, answer }]
-//   status,
-// }) => {
-//   const conn = await pool.getConnection();
-//   try {
-//     await conn.beginTransaction();
+// Answer save karo ya time khatam question skip karo, phir current question do
+export const advanceAttempt = async (attemptId, questions, input) => {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [[a]] = await conn.query(
+      `SELECT status, current_index,
+              TIMESTAMPDIFF(SECOND, COALESCE(question_started_at, started_at), NOW()) AS elapsed
+       FROM training_test_attempts WHERE id = ? FOR UPDATE`,
+      [attemptId],
+    );
+    if (!a || a.status !== "in_progress") {
+      await conn.rollback();
+      // test pehle hi khatam ho chuka hai: score bhi bhejo
+      return { done: true, ...(a ? await getScore(attemptId) : {}) };
+    }
 
-//     const [locked] = await conn.query(
-//       `SELECT status FROM training_test_attempts WHERE id = ? FOR UPDATE`,
-//       [attemptId],
-//     );
-//     if (!locked.length || locked[0].status !== "in_progress") {
-//       await conn.rollback();
-//       return { alreadySubmitted: true };
-//     }
+    let index = a.current_index;
+    let elapsed = Number(a.elapsed);
+    let lastBlank = false;
 
-//     if (rows.length) {
-//       const values = rows.map((r) => [
-//         attemptId,
-//         employeeId,
-//         department,
-//         subDepartment,
-//         moduleKey,
-//         r.questionId || null,
-//         r.question,
-//         r.answer,
-//       ]);
-//       await conn.query(
-//         `INSERT INTO training_test_answers
-//          (attempt_id, employee_id, department, sub_department, module_key,
-//           question_id, question, answer)
-//          VALUES ?`,
-//         [values],
-//       );
-//     }
+    const save = async (q, selected) => {
+      const optionId = Number.isInteger(selected)
+        ? (q.optionIds[selected] ?? null)
+        : null;
+      lastBlank = optionId === null;
+      await conn.query(
+        `INSERT IGNORE INTO training_test_responses (attempt_id, question_id, option_id)
+         VALUES (?, ?, ?)`,
+        [attemptId, q.id, optionId],
+      );
+    };
 
-//     await conn.query(
-//       `UPDATE training_test_attempts SET status = ?, submitted_at = NOW() WHERE id = ?`,
-//       [status, attemptId],
-//     );
+    const current = questions[index];
+    if (
+      input &&
+      current &&
+      current.id === input.questionId &&
+      elapsed <= Q_SECONDS + GRACE
+    ) {
+      await save(current, input.selected);
+      index++;
+      elapsed = 0;
+    } else {
+      while (index < questions.length && elapsed > Q_SECONDS + GRACE) {
+        await save(questions[index], null);
+        index++;
+        elapsed -= Q_SECONDS;
+      }
+    }
 
-//     await conn.commit();
-//     return { alreadySubmitted: false, count: rows.length };
-//   } catch (err) {
-//     await conn.rollback();
-//     throw err;
-//   } finally {
-//     conn.release();
-//   }
-// };
+    const done = index >= questions.length;
+    const status = !done
+      ? "in_progress"
+      : lastBlank
+        ? "auto_submitted"
+        : "submitted";
+    await conn.query(
+      `UPDATE training_test_attempts
+       SET current_index = ?, question_started_at = NOW() - INTERVAL ? SECOND,
+           status = ?, submitted_at = IF(?, NOW(), NULL)
+       WHERE id = ?`,
+      [index, Math.max(0, elapsed), status, done, attemptId],
+    );
+    await conn.commit();
 
-// /* ---------- RESULTS ---------- */
-// export const getMyTestAnswers = async ({
-//   employeeId,
-//   department,
-//   subDepartment,
-//   moduleKey,
-// }) => {
-//   const [rows] = await pool.query(
-//     `SELECT id, question_id, question, answer, created_at
-//      FROM training_test_answers
-//      WHERE employee_id = ? AND department = ? AND sub_department = ? AND module_key = ?
-//      ORDER BY id`,
-//     [employeeId, department, subDepartment, moduleKey],
-//   );
-//   return rows;
-// };
+    // test khatam: score ke saath bhejo (commit ke baad, taaki saari responses dikhein)
+    if (done) return { done: true, ...(await getScore(attemptId)) };
 
-// // Tracking: har employee ka attempt + uske answers
-// // NOTE: employee name chahiye to apni staff/employee table se LEFT JOIN karke
-// //       `e.name AS employee_name` add kar dena.
-// export const getAllTestResults = async ({
-//   department,
-//   subDepartment,
-//   moduleKey,
-// }) => {
-//   const [attempts] = await pool.query(
-//     `SELECT a.id AS attempt_id, a.employee_id, a.status, a.started_at, a.submitted_at
-//      FROM training_test_attempts a
-//      WHERE a.department = ? AND a.sub_department = ? AND a.module_key = ?
-//      ORDER BY a.started_at DESC`,
-//     [department, subDepartment, moduleKey],
-//   );
-//   if (!attempts.length) return [];
+    const { id, text, options } = questions[index]; // correct/optionIds client ko nahi bhejte
+    return {
+      done: false,
+      question: { id, text, options },
+      index,
+      total: questions.length,
+      remainingSeconds: Math.max(0, Q_SECONDS - elapsed),
+    };
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+};
 
-//   const [answers] = await pool.query(
-//     `SELECT attempt_id, question_id, question, answer
-//      FROM training_test_answers
-//      WHERE attempt_id IN (?) ORDER BY id`,
-//     [attempts.map((a) => a.attempt_id)],
-//   );
+/* ---------- RESULTS ---------- */
+export const getMyTestAnswers = async ({
+  employeeId,
+  department,
+  subDepartment,
+  moduleKey,
+}) => {
+  const [rows] = await pool.query(
+    `SELECT r.id, r.question_id, q.question_text AS question,
+            COALESCE(o.option_text, '') AS answer, r.created_at
+     FROM training_test_attempts a
+     JOIN training_test_responses r ON r.attempt_id = a.id
+     JOIN training_test_questions q ON q.id = r.question_id
+     LEFT JOIN training_test_options o ON o.id = r.option_id
+     WHERE a.employee_id = ? AND a.department = ? AND a.sub_department = ? AND a.module_key = ?
+     ORDER BY r.id`,
+    [employeeId, department, subDepartment, moduleKey],
+  );
+  return rows;
+};
 
-//   const byAttempt = {};
-//   for (const a of answers) (byAttempt[a.attempt_id] ||= []).push(a);
+export const getAllTestResults = async ({
+  department,
+  subDepartment,
+  moduleKey,
+}) => {
+  const [attempts] = await pool.query(
+    `SELECT id AS attempt_id, employee_id, status, started_at, submitted_at
+     FROM training_test_attempts
+     WHERE department = ? AND sub_department = ? AND module_key = ?
+     ORDER BY started_at DESC`,
+    [department, subDepartment, moduleKey],
+  );
+  if (!attempts.length) return [];
 
-//   return attempts.map((a) => ({
-//     ...a,
-//     answers: byAttempt[a.attempt_id] ?? [],
-//   }));
-// };
+  const [answers] = await pool.query(
+    `SELECT r.attempt_id, r.question_id, q.question_text AS question,
+            COALESCE(o.option_text, '') AS answer, COALESCE(o.is_correct, 0) AS is_correct
+     FROM training_test_responses r
+     JOIN training_test_questions q ON q.id = r.question_id
+     LEFT JOIN training_test_options o ON o.id = r.option_id
+     WHERE r.attempt_id IN (?)
+     ORDER BY r.id`,
+    [attempts.map((a) => a.attempt_id)],
+  );
 
-// // Admin reset: technical problem me atke employee ka attempt hata do
-// export const resetTestAttempt = async ({
-//   employeeId,
-//   department,
-//   subDepartment,
-//   moduleKey,
-// }) => {
-//   const conn = await pool.getConnection();
-//   try {
-//     await conn.beginTransaction();
-//     const where = `employee_id = ? AND department = ? AND sub_department = ? AND module_key = ?`;
-//     const args = [employeeId, department, subDepartment, moduleKey];
-//     await conn.query(`DELETE FROM training_test_answers WHERE ${where}`, args);
-//     const [r] = await conn.query(
-//       `DELETE FROM training_test_attempts WHERE ${where}`,
-//       args,
-//     );
-//     await conn.commit();
-//     return { deleted: r.affectedRows };
-//   } catch (err) {
-//     await conn.rollback();
-//     throw err;
-//   } finally {
-//     conn.release();
-//   }
-// };
+  const grouped = new Map();
+  for (const x of answers) {
+    if (!grouped.has(x.attempt_id)) grouped.set(x.attempt_id, []);
+    grouped.get(x.attempt_id).push(x);
+  }
+  return attempts.map((a) => {
+    const own = grouped.get(a.attempt_id) ?? [];
+    return {
+      ...a,
+      answers: own,
+      score: own.filter((x) => x.is_correct).length,
+    };
+  });
+};
 
-// // sql query -- Questions (admin banata hai, sabke liye same)
-// // CREATE TABLE IF NOT EXISTS training_test_questions (
-// //   id INT AUTO_INCREMENT PRIMARY KEY,
-// //   department VARCHAR(50) NOT NULL,
-// //   sub_department VARCHAR(50) NOT NULL,
-// //   module_key VARCHAR(20) NOT NULL,            -- test_1 | test_2
-// //   question_text TEXT NOT NULL,
-// //   sort_order INT NOT NULL DEFAULT 0,
-// //   INDEX idx_ttq (department, sub_department, module_key)
-// // );
-
-// // -- Har test ka timer (minutes)
-// // CREATE TABLE IF NOT EXISTS training_test_settings (
-// //   id INT AUTO_INCREMENT PRIMARY KEY,
-// //   department VARCHAR(50) NOT NULL,
-// //   sub_department VARCHAR(50) NOT NULL,
-// //   module_key VARCHAR(20) NOT NULL,
-// //   duration_minutes INT NOT NULL DEFAULT 30,
-// //   UNIQUE KEY uq_tts (department, sub_department, module_key)
-// // );
-
-// // -- Attempt: start par hi row banti hai -> refresh karke dobara start nahi hoga
-// // CREATE TABLE IF NOT EXISTS training_test_attempts (
-// //   id INT AUTO_INCREMENT PRIMARY KEY,
-// //   employee_id INT NOT NULL,
-// //   department VARCHAR(50) NOT NULL,
-// //   sub_department VARCHAR(50) NOT NULL,
-// //   module_key VARCHAR(20) NOT NULL,
-// //   started_at DATETIME NOT NULL,
-// //   submitted_at DATETIME NULL,
-// //   status ENUM('in_progress','submitted','auto_submitted') NOT NULL DEFAULT 'in_progress',
-// //   UNIQUE KEY uq_tta (employee_id, department, sub_department, module_key)
-// // );
-
-// // -- Employee ke answers
-// // CREATE TABLE IF NOT EXISTS training_test_answers (
-// //   id INT AUTO_INCREMENT PRIMARY KEY,
-// //   attempt_id INT NOT NULL,
-// //   employee_id INT NOT NULL,
-// //   department VARCHAR(50) NOT NULL,
-// //   sub_department VARCHAR(50) NOT NULL,
-// //   module_key VARCHAR(20) NOT NULL,
-// //   question_id INT NULL,
-// //   question TEXT NOT NULL,
-// //   answer TEXT NOT NULL,
-// //   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-// //   INDEX idx_ttans (department, sub_department, module_key, employee_id),
-// //   INDEX idx_ttans_attempt (attempt_id)
-// // );
+// responses ON DELETE CASCADE se apne aap delete ho jaate hain
+export const resetTestAttempt = async ({
+  employeeId,
+  department,
+  subDepartment,
+  moduleKey,
+}) => {
+  const [r] = await pool.query(
+    `DELETE FROM training_test_attempts
+     WHERE employee_id = ? AND department = ? AND sub_department = ? AND module_key = ?`,
+    [employeeId, department, subDepartment, moduleKey],
+  );
+  return { deleted: r.affectedRows };
+};

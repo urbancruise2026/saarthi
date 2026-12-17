@@ -15,7 +15,11 @@ export interface TestParams {
 export interface TestQuestion {
   id: number;
   text: string;
+  options: string[];
+  correct?: number; // sirf admin ko milta hai
 }
+
+export type McqInput = { text: string; options: string[]; correct: number };
 
 export interface AdminQuestionsData {
   questions: TestQuestion[];
@@ -24,28 +28,44 @@ export interface AdminQuestionsData {
 
 export type TestStatus = "not_started" | "in_progress" | "submitted";
 
+// Test khatam hone par employee ko dikhne wala score
+export interface TestScore {
+  correctCount: number;
+  wrongCount: number;
+  total: number;
+}
+
 export interface TestStatusInfo {
   status: TestStatus;
   durationMinutes: number;
   questionCount: number;
   remainingSeconds: number | null;
+  result?: TestScore | null; // status "submitted" hone par
 }
 
-export interface StartTestData {
-  questions: TestQuestion[];
-  durationSeconds: number;
+// Test chal raha hai: agla question
+export interface TestRunning {
+  done: false;
+  question: TestQuestion;
+  index: number;
+  total: number;
   remainingSeconds: number;
 }
 
-export interface TestAnswerItem {
-  questionId: number | string | null;
-  question: string;
-  answer: string;
+// Test khatam: backend score bhi bhej sakta hai
+export interface TestFinished extends Partial<TestScore> {
+  done: true;
 }
 
+export type TestState = TestFinished | TestRunning;
+
+// Type guard: strictNullChecks band ho tab bhi sahi narrowing deta hai
+export const isRunning = (s: TestState | null | undefined): s is TestRunning =>
+  !!s && s.done === false;
+
 export interface SubmitTestPayload extends TestParams {
-  answers: TestAnswerItem[];
-  auto?: boolean;
+  questionId: number;
+  selected: number | null;
 }
 
 export interface TestAttemptResult {
@@ -55,10 +75,12 @@ export interface TestAttemptResult {
   status: "in_progress" | "submitted" | "auto_submitted";
   started_at: string;
   submitted_at: string | null;
+  score: number;
   answers: {
     question_id: number | null;
     question: string;
     answer: string;
+    is_correct: number;
   }[];
 }
 
@@ -77,8 +99,8 @@ export const fetchTestQuestionsAdminApi = async (
   );
 
 export const saveTestQuestionsApi = async (
-  payload: TestParams & { questions: string[]; durationMinutes: number },
-): Promise<{ count: number; durationMinutes: number }> =>
+  payload: TestParams & { questions: McqInput[] },
+): Promise<{ count: number }> =>
   unwrap(
     await axiosInstance.post(`${BASE_URL}/questions`, payload),
     "Failed to save questions",
@@ -109,9 +131,7 @@ export const fetchTestStatusApi = async (
     "Failed to fetch test status",
   );
 
-export const startTestApi = async (
-  params: TestParams,
-): Promise<StartTestData> =>
+export const startTestApi = async (params: TestParams): Promise<TestState> =>
   unwrap(
     await axiosInstance.post(`${BASE_URL}/start`, params),
     "Failed to start test",
@@ -119,9 +139,8 @@ export const startTestApi = async (
 
 export const submitTestApi = async (
   payload: SubmitTestPayload,
-): Promise<{ count: number }> => {
-  const res = await axiosInstance.post(`${BASE_URL}/submit`, payload);
-  if (!res.data.success)
-    throw new Error(res.data.message || "Failed to submit test");
-  return { count: res.data.count ?? payload.answers.length };
-};
+): Promise<TestState> =>
+  unwrap(
+    await axiosInstance.post(`${BASE_URL}/submit`, payload),
+    "Failed to submit test",
+  );

@@ -62,7 +62,6 @@ const GOOGLE_MAP_VIDEO_URL =
 const thClass =
   "sticky top-0 z-20 bg-blue-900 px-3 py-1 text-base font-extrabold";
 
-// Query modal / backend ko jaane wala module name (Pre-Sales, day-wise)
 const DAY_MODULE_NAME: Record<number, string> = {
   1: "Joining Formalities & Company Introduction",
   2: "Veh. - 1",
@@ -76,7 +75,6 @@ const DAY_MODULE_NAME: Record<number, string> = {
 
 const EMPTY_STATUS: Record<string, { status?: string }> = {};
 
-// Day 9, 15, 21 = "Pre-Sales Start" (review / query nahi hota)
 function PlainDayCell({ day, date }: { day: number; date: string }) {
   return (
     <td className="border-b border-r border-slate-200 px-3 py-4 align-middle">
@@ -99,7 +97,6 @@ export default function TrainingTablePreSales({
 }: Props) {
   const dispatch = useAppDispatch();
 
-  // store me reducer key "trainingBatch" hai. Parent ne fetchMyBatch dispatch kiya hai, yahan sirf read karo
   const batchState = useAppSelector((s) => s.trainingBatch);
   const myBatch = batchState?.myBatch ?? null;
   const loadingMyBatch = batchState?.loadingMyBatch ?? false;
@@ -109,42 +106,26 @@ export default function TrainingTablePreSales({
     : Array.isArray(myBatch?.employees) && myBatch.employees.length > 0
       ? myBatch.employees.map((e) => e.name).join(", ")
       : "-";
-
-  // Batch ID + Batch Name  ->  "UC-Batch-01 (Batch Name)"
   const batchLabel = loadingMyBatch
     ? "Loading..."
     : myBatch
       ? `${myBatch.batchId}${myBatch.batchName ? ` (${myBatch.batchName})` : ""}`
       : "-";
-
-  // Date ab batch se aayegi; batch me na ho to parent wali prop fallback
   const effectiveStartDate = myBatch?.startDate ?? startDate;
-
-  // kis day ke liye query modal khula hai (null = band)
   const [queryDay, setQueryDay] = useState<number | null>(null);
   const [videoOpen, setVideoOpen] = useState(false);
-
-  // kis day ke answers popup me dikhane hain (null = band)
   const [answerDay, setAnswerDay] = useState<number | null>(null);
-
-  // kis day ke liye typing popup khula hai (null = band)
   const [typingDay, setTypingDay] = useState<number | null>(null);
   const [mapModule, setMapModule] = useState<
     "google_map_1" | "google_map_2" | null
   >(null);
 
-  // Typing Info button ka popup -> 5 Minute Typing Test (null = band)
   const [typingInfoDay, setTypingInfoDay] = useState<number | null>(null);
-
-  // Test 1 / Test 2 popup (null = band)
   const [testModule, setTestModule] = useState<TestModuleKey | null>(null);
-
-  // Test ka status (submitted hai ya nahi) -> button par tick dikhane ke liye
   const testStatus = useAppSelector(
     (s: any) => s.trainingTest?.statusByModule ?? EMPTY_STATUS,
   );
 
-  // Page khulte hi dono tests ka status lao
   useEffect(() => {
     (["test_1", "test_2"] as const).forEach((moduleKey) => {
       dispatch(
@@ -152,8 +133,6 @@ export default function TrainingTablePreSales({
       );
     });
   }, [dispatch, subDepartment]);
-
-  // Esc se sirf video popup band karo (typing test modal apna Esc khud handle karta hai)
   useEffect(() => {
     if (!videoOpen) return;
     const onKey = (e: KeyboardEvent) => {
