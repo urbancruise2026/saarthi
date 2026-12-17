@@ -18,6 +18,7 @@ export interface SavedTypingEntry {
   accuracy?: number | null;
   duration_seconds?: number | null;
   source?: "manual" | "auto";
+  training_day?: number | null;
 }
 
 export interface FetchTypingParams {

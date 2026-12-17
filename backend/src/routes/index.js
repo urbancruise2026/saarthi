@@ -32,7 +32,7 @@ import trainingMapQueryRoutes from "../module/TrainingGoogleMap/TrainingGoogleMa
 import batchRouter from "../module/TrainingBatch/trainingBatch.route.js";
 import trainingVideoProgressRouter from "../module/TrainingVideoProgress/trainingVideoProgress.route.js";
 
-// import trainingTestRoutes from "../module/TrainingTest/trainingTest.route.js";
+import trainingTestRoutes from "../module/TrainingTest/trainingTest.route.js";
 
 const registerRoutes = (app) => {
   app.use("/api/v1/link", linkRouter);
@@ -66,9 +66,8 @@ const registerRoutes = (app) => {
   app.use("/api/v1/typing", trainingTypingRouter);
   app.use("/api/v1/training-map-query", trainingMapQueryRoutes);
   app.use("/api/v1/batch", batchRouter);
-  app.use("/api/v1/training-modules", trainingVideoProgressRouter); // sirf /:id/progress, /progress/me, /progress/report
-
-  // app.use("/api/v1/training-test", trainingTestRoutes);
+  app.use("/api/v1/training-modules", trainingVideoProgressRouter);
+  app.use("/api/v1/training-test", trainingTestRoutes);
 };
 
 export default registerRoutes;

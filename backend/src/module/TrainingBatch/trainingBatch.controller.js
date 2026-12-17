@@ -12,6 +12,7 @@ import {
 } from "./trainingBatch.model.js";
 
 const DEPARTMENTS = { sales: ["presales", "telesales"] };
+const FULL_ACCESS_ROLES = ["SUPER_ADMIN", "MANAGER"];
 
 // ✅ Dropdown ke liye uc_staff list
 const fetchStaffOptions = asyncHandler(async (req, res) => {
@@ -80,8 +81,6 @@ const getBatches = asyncHandler(async (req, res) => {
 
 const getMyBatch = asyncHandler(async (req, res) => {
   try {
-    console.log("my-batch req.user =>", req.user);
-
     const staffId = Number(req.user?.staffId ?? req.user?.id);
     if (!Number.isInteger(staffId) || staffId <= 0) {
       throw new ApiError(401, "Unauthorized");
@@ -94,6 +93,25 @@ const getMyBatch = asyncHandler(async (req, res) => {
       ? String(req.query.subDepartment).toLowerCase()
       : undefined;
 
+    // SUPER_ADMIN / MANAGER: saare batches, assignment ki zarurat nahi
+    if (FULL_ACCESS_ROLES.includes(req.user?.access_role)) {
+      const allBatches = await getAllBatches({ department, subDepartment });
+
+      const batches = await Promise.all(
+        allBatches.map(async (batch) => {
+          const employees = await getBatchEmployees(batch.id);
+          return { ...batch, employees, employeesCount: employees.length };
+        }),
+      );
+
+      return res
+        .status(200)
+        .json(
+          new ApiResponse(200, { batches }, "Batches fetched successfully"),
+        );
+    }
+
+    // Baaki users: sirf apna batch
     const batch = await getBatchByStaffId(staffId, {
       department,
       subDepartment,
