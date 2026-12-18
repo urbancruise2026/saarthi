@@ -13,6 +13,7 @@ import {
   getReportingManagersByDepartment,
   getHREmployees,
   getEmployees,
+  EmployeeFilters,
 } from "./userAPi";
 
 // ─── Pagination Meta Type ────────────────────────────────────────────────────
@@ -98,6 +99,7 @@ export const getEmployeeByIdThunk = createAsyncThunk<
 >("Employee/getById", async (id, { rejectWithValue }) => {
   try {
     const employee = await getUserById(id);
+
     return employee;
   } catch (error: any) {
     return rejectWithValue(error.message || "Failed to fetch employee");
@@ -136,12 +138,11 @@ export const createEmployeeThunk = createAsyncThunk<
 // ✅ page + limit dono accept karta hai
 export const fetchEmployeesThunk = createAsyncThunk<
   PaginatedEmployeeResponse,
-  { page?: number; limit?: number } | undefined,
+  { page?: number; limit?: number; filters?: EmployeeFilters } | undefined,
   { rejectValue: string }
 >("Employee/fetchAll", async (params, { rejectWithValue }) => {
   try {
-    const response = await getAllEmployees(params?.page, params?.limit);
-    return response;
+    return await getAllEmployees(params?.page, params?.limit, params?.filters);
   } catch (error: any) {
     return rejectWithValue(error.message || "Failed to fetch employees");
   }

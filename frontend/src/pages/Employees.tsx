@@ -26,6 +26,9 @@ import { ApprovalPopup } from "@/components/ApprovalPopup";
 import AddEmployee from "@/pages/AddEmployee";
 import { SkeletonLoader } from "@/components/Loading";
 import { Pagination } from "@/components/Pagination/Pagination";
+import BranchFilter from "@/components/FilterComponent/BranchFilter";
+import DepartmentFilter from "@/components/FilterComponent/DepartmentFilter";
+import EmployeeFilter from "@/components/FilterComponent/EmployeeFilter";
 
 const formatDate = (date?: string | null) => {
   if (!date) return "-";
@@ -44,7 +47,10 @@ export default function Employees() {
   const { departments } = useSelector((state: RootState) => state.department);
 
   const [search, setSearch] = useState("");
-  const [dept, setDept] = useState("all");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [branchFilter, setBranchFilter] = useState("all");
+  const [departmentFilter, setDepartmentFilter] = useState("all");
+  const [employeeFilter, setEmployeeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<EmployeeStatus | "all">(
     "all",
   );
@@ -68,24 +74,57 @@ export default function Employees() {
     ? employees.find((e) => e.id === selectedViewId)
     : null;
 
-  // ✅ page ya limit change hone par fetch
+  // Search debounce: har keypress pe API call na ho
   useEffect(() => {
-    if (statusFilter === "all") {
-      dispatch(fetchEmployeesThunk({ page: currentPage, limit }));
-    } else {
-      dispatch(
-        fetchEmployeesByStatusThunk({
-          page: currentPage,
-          status: statusFilter,
-        }),
-      );
-    }
-    dispatch(fetchDepartments());
-  }, [dispatch, currentPage, limit, statusFilter]);
+    const t = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setCurrentPage(1);
+    }, 400);
+    return () => clearTimeout(t);
+  }, [search]);
 
-  const handleStatusChange = (value: EmployeeStatus | "all") => {
-    setStatusFilter(value);
-    setCurrentPage(1); // filter change hone par page reset
+  // Ek hi fetch, saare filters ke saath
+  useEffect(() => {
+    dispatch(
+      fetchEmployeesThunk({
+        page: currentPage,
+        limit,
+        filters: {
+          search: debouncedSearch,
+          branchId: branchFilter,
+          departmentId: departmentFilter,
+          employeeId: employeeFilter,
+          status: statusFilter,
+        },
+      }),
+    );
+  }, [
+    dispatch,
+    currentPage,
+    limit,
+    debouncedSearch,
+    branchFilter,
+    departmentFilter,
+    employeeFilter,
+    statusFilter,
+  ]);
+
+  const handleBranchChange = (v: string) => {
+    setBranchFilter(v);
+    setEmployeeFilter("all"); // branch badli to purana employee invalid
+    setCurrentPage(1);
+  };
+  const handleDepartmentChange = (v: string) => {
+    setDepartmentFilter(v);
+    setCurrentPage(1);
+  };
+  const handleEmployeeChange = (v: string) => {
+    setEmployeeFilter(v);
+    setCurrentPage(1);
+  };
+  const handleStatusChange = (v: EmployeeStatus | "all") => {
+    setStatusFilter(v);
+    setCurrentPage(1);
   };
 
   const handlePageChange = (page: number) => {
@@ -96,7 +135,15 @@ export default function Employees() {
     setLimit(newLimit);
     setCurrentPage(1); // limit change hone par page reset
   };
-
+  const clearFilters = () => {
+    setSearch("");
+    setDebouncedSearch("");
+    setBranchFilter("all");
+    setDepartmentFilter("all");
+    setEmployeeFilter("all");
+    setStatusFilter("all");
+    setCurrentPage(1);
+  };
   useEffect(() => {
     const prevEmployees = prevEmployeesRef.current;
     employees.forEach((emp) => {
@@ -126,9 +173,10 @@ export default function Employees() {
       </div>
 
       {/* Filters */}
+      {/* Filters */}
       <div className="stat-card">
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-wrap">
+          <div className="relative flex-1 min-w-[220px]">
             <Search
               size={15}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
@@ -141,20 +189,18 @@ export default function Employees() {
             />
           </div>
 
-          <Select value={dept} onValueChange={setDept}>
-            <SelectTrigger className="w-full sm:w-44 border-2 border-purple-300">
-              <Filter size={14} className="mr-1 text-muted-foreground" />
-              <SelectValue placeholder="Department" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Departments</SelectItem>
-              {departments.map((d) => (
-                <SelectItem key={d.id} value={d.department_name}>
-                  {d.department_name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <BranchFilter value={branchFilter} onChange={handleBranchChange} />
+
+          <DepartmentFilter
+            value={departmentFilter}
+            onChange={handleDepartmentChange}
+          />
+
+          <EmployeeFilter
+            value={employeeFilter}
+            onChange={handleEmployeeChange}
+            branchId={branchFilter}
+          />
 
           <Select
             value={statusFilter}
@@ -174,9 +220,15 @@ export default function Employees() {
               <SelectItem value="draft">Draft</SelectItem>
             </SelectContent>
           </Select>
+
+          <button
+            onClick={clearFilters}
+            className="h-9 px-3 text-sm rounded-lg border border-purple-200 text-purple-600 hover:bg-purple-50"
+          >
+            Clear
+          </button>
         </div>
       </div>
-
       {/* Table */}
       <div className="stat-card overflow-hidden p-0">
         <div className="overflow-x-auto overflow-y-auto max-h-[580px]">

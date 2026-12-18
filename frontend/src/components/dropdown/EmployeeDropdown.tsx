@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ChevronDown, UserPlus, Link2, Search, UserCheck } from "lucide-react";
+import {
+  ChevronDown,
+  UserPlus,
+  Link2,
+  Search,
+  UserCheck,
+  KeyRound,
+  GraduationCap,
+} from "lucide-react";
 
 import {
   DropdownMenu,
@@ -21,13 +29,17 @@ function EmployeeDropdown({ generateLink }: Props) {
 
   const [firstOpen, setFirstOpen] = useState(false);
   const [secondOpen, setSecondOpen] = useState(false);
+  const [thirdOpen, setThirdOpen] = useState(false);
 
-  if (
-    path !== "/approvals" &&
-    path !== "/employees" &&
-    path !== "/add-employee" &&
-    path !== "/active-employees"
-  ) {
+  const allowedPaths = [
+    "/approvals",
+    "/employees",
+    "/add-employee",
+    "/active-employees",
+    "/access",
+  ];
+
+  if (!allowedPaths.includes(path)) {
     return null;
   }
 
@@ -172,6 +184,55 @@ function EmployeeDropdown({ generateLink }: Props) {
                 <span className="text-sm font-medium">Active Employee</span>
                 <span className="text-xs text-gray-500">
                   View all active employees
+                </span>
+              </div>
+            </div>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      {/* Third Dropdown - Access */}
+      <DropdownMenu onOpenChange={setThirdOpen}>
+        <DropdownMenuTrigger asChild>
+          <button
+            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg
+      transition-all duration-200 shadow-sm hover:shadow-md
+      ${
+        thirdOpen
+          ? "bg-purple-500 text-white border-purple-500"
+          : "bg-white text-purple-600 border-2 border-purple-200 hover:border-purple-300 hover:bg-purple-50"
+      }`}
+          >
+            <KeyRound size={16} />
+
+            <span>Access</span>
+
+            <ChevronDown
+              size={14}
+              className={`transition-transform duration-200 ml-1 ${
+                thirdOpen ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+        </DropdownMenuTrigger>
+
+        <DropdownMenuContent
+          className="w-64 p-1 bg-white/95 backdrop-blur-sm border border-gray-100 shadow-lg rounded-xl"
+          align="start"
+        >
+          <DropdownMenuItem
+            onClick={() => navigate("/access")}
+            className="cursor-pointer rounded-lg py-2.5 hover:bg-purple-50 hover:text-purple-600 focus:bg-purple-50 focus:text-purple-600 group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-1.5 rounded-md bg-purple-100 text-purple-600 group-hover:bg-purple-200 transition-colors">
+                <GraduationCap size={14} />
+              </div>
+
+              <div className="flex flex-col">
+                <span className="text-sm font-medium">Access Control</span>
+                <span className="text-xs text-gray-500">
+                  Manage training access
                 </span>
               </div>
             </div>

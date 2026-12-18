@@ -160,7 +160,7 @@ const markAttendanceController = asyncHandler(async (req, res) => {
 });
 
 const updatePunchOutController = asyncHandler(async (req, res) => {
-  const employeeId = 68;
+  const employeeId = 71;
 
   const { attendanceDate, punchOut, punch_out } = req.body;
 

@@ -555,16 +555,214 @@ export const getUsersByRole = async (roleId) => {
   }
 };
 
-export const allEmployee = async (page, limit) => {
+// export const allEmployee = async (page, limit) => {
+//   try {
+//     // ─── Sanitize inputs ────────────────────────────────────────────────────
+//     const pageNumber = Number(page) > 0 ? Number(page) : 1;
+//     const limitNumber = Number(limit) > 0 ? Number(limit) : 10; // default 10
+
+//     const isPagination = page !== undefined && page !== null && page !== "";
+//     const offset = (pageNumber - 1) * limitNumber;
+
+//     // ─── Main Query ─────────────────────────────────────────────────────────
+//     let query = `
+//       SELECT
+//         u.id,
+//         u.employeeId,
+//         u.tempId,
+//         u.uuid,
+//         u.firstName,
+//         u.middleName,
+//         u.lastName,
+//         u.dateOfBirth,
+//         u.gender,
+//         u.maritalStatus,
+//         u.bloodGroup,
+//         u.personalEmail,
+//         u.mobile,
+//         u.alternateNumber,
+//         u.localName,
+//         u.localRelation,
+//         u.currentAddress,
+//         u.currentCity,
+//         u.currentState,
+//         u.currentPincode,
+//         u.permanentAddress,
+//         u.permanentCity,
+//         u.permanentState,
+//         u.permanentPincode,
+//         u.pfNumber,
+//         u.esicNumber,
+//         u.uanNumber,
+//         u.bankName,
+//         u.accountHolderName,
+//         u.accountNumber,
+//         u.branch,
+//         u.ifscCode,
+//         u.branchOffice_id,
+//         b.branch_name,
+//         u.zoneName,
+//         u.accountType,
+//         u.upiId,
+//         u.education,
+//         u.experience,
+//         u.fatherName,
+//         u.fatherRelation,
+//         u.fatherContact,
+//         u.fatherOccupation,
+//         u.motherName,
+//         u.motherRelation,
+//         u.motherContact,
+//         u.motherOccupation,
+//         u.spouseName,
+//         u.spouseRelation,
+//         u.spouseContact,
+//         u.spouseOccupation,
+//         u.siblingName,
+//         u.siblingRelation,
+//         u.siblingContact,
+//         u.siblingOccupation,
+//         u.aadhaarUploaded,
+//         u.panUploaded,
+//         u.resumeUploaded,
+//         u.twelthCertificateUploaded,
+//         u.graduationCertificateUploaded,
+//         u.passportPhotoUploaded,
+//         u.qrCodeUploaded,
+//         u.signatureUploaded,
+//         u.officeEmail,
+//         u.officeNumber,
+//         u.designation,
+//         u.password,
+//         u.role_id,
+//         u.shortName,
+//         r.role_name,
+//         u.department_id,
+//         d.department_name,
+//         u.ho_id,
+//         h.ho_name,
+//         u.subDepartment_id,
+//         des.subDepartment_name,
+//         u.manager_id,
+//         m.firstName as manager_firstName,
+//         m.lastName as manager_lastName,
+//         CONCAT(m.firstName, ' ', m.lastName) as manager_name,
+//         u.is_active,
+//         u.refreshToken,
+//         u.joiningDate,
+//         u.confirmationDate,
+//         u.employeeStatus,
+//         u.grade,
+//         u.noticePeriod,
+//         u.hrManager,
+//         hr.firstName as manager_firstName,
+//         hr.lastName as manager_lastName,
+//         CONCAT(hr.firstName, ' ', hr.lastName) as hrManager_name,
+//         u.probationTenure,
+//         u.employmentType,
+//         u.workLocation,
+//         u.workShift,
+//         u.weeklyoff,
+//         u.ctc,
+//         u.basicSalary,
+//         u.shiftTiming,
+//         u.hrPolicyAccepted,
+//         u.commitmentDeclarationAccepted,
+//         u.informationDeclarationAccepted,
+//         u.status,
+//         u.formLink,
+//         u.created_at,
+//         u.updated_at
+//       FROM uc_staff_profile u
+//       LEFT JOIN branches b ON u.branchOffice_id = b.id
+//       LEFT JOIN departments d ON u.department_id = d.id
+//       LEFT JOIN hos h ON u.ho_id = h.id
+//       LEFT JOIN sub_department des ON u.subDepartment_id = des.id
+//       LEFT JOIN roles r ON u.role_id = r.id
+//       LEFT JOIN uc_staff_profile m ON u.manager_id = m.id
+//       LEFT JOIN uc_staff_profile hr ON u.hrManager = hr.id
+//       ORDER BY u.created_at DESC
+//     `;
+
+//     // ─── Apply pagination only when page param is provided ──────────────────
+//     if (isPagination) {
+//       query += ` LIMIT ${limitNumber} OFFSET ${offset}`;
+//     }
+
+//     const [rows] = await pool.query(query);
+
+//     // ─── Total count ────────────────────────────────────────────────────────
+//     const [countResult] = await pool.query(
+//       `SELECT COUNT(*) as total FROM uc_staff_profile`,
+//     );
+//     const total = countResult[0].total;
+//     const totalPages = isPagination ? Math.ceil(total / limitNumber) : 1;
+
+//     return {
+//       employees: rows,
+//       pagination: {
+//         currentPage: isPagination ? pageNumber : 1,
+//         totalPages,
+//         total,
+//         limit: limitNumber,
+//         hasPrevPage: isPagination ? pageNumber > 1 : false,
+//         hasNextPage: isPagination ? pageNumber < totalPages : false,
+//       },
+//     };
+//   } catch (error) {
+//     console.error("allEmployee Model Error:", error);
+//     throw error;
+//   }
+// };
+
+export const allEmployee = async (page, limit, filters = {}) => {
   try {
     // ─── Sanitize inputs ────────────────────────────────────────────────────
     const pageNumber = Number(page) > 0 ? Number(page) : 1;
-    const limitNumber = Number(limit) > 0 ? Number(limit) : 10; // default 10
-
+    const limitNumber = Number(limit) > 0 ? Number(limit) : 10;
     const isPagination = page !== undefined && page !== null && page !== "";
     const offset = (pageNumber - 1) * limitNumber;
 
-    // ─── Main Query ─────────────────────────────────────────────────────────
+    // ─── Filters ────────────────────────────────────────────────────────────
+    const { search, branchId, departmentId, employeeId, status } = filters;
+    const where = [];
+    const params = [];
+
+    if (search && search.trim()) {
+      const kw = `%${search.trim()}%`;
+      where.push(`(
+        CONCAT_WS(' ', u.firstName, u.middleName, u.lastName) LIKE ?
+        OR u.employeeId LIKE ?
+        OR u.tempId LIKE ?
+        OR u.personalEmail LIKE ?
+        OR u.officeEmail LIKE ?
+      )`);
+      params.push(kw, kw, kw, kw, kw);
+    }
+
+    if (branchId && branchId !== "all") {
+      where.push("u.branchOffice_id = ?");
+      params.push(Number(branchId));
+    }
+
+    if (departmentId && departmentId !== "all") {
+      where.push("u.department_id = ?");
+      params.push(Number(departmentId));
+    }
+
+    if (employeeId && employeeId !== "all") {
+      where.push("u.id = ?");
+      params.push(Number(employeeId));
+    }
+
+    if (Array.isArray(status) && status.length > 0) {
+      where.push("u.status IN (?)");
+      params.push(status);
+    }
+
+    const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+
+    // ─── Main Query (view: uc_staff_profile) ────────────────────────────────
     let query = `
       SELECT 
         u.id,
@@ -655,8 +853,8 @@ export const allEmployee = async (page, limit) => {
         u.grade,
         u.noticePeriod,
         u.hrManager,
-        hr.firstName as manager_firstName,
-        hr.lastName as manager_lastName,
+        hr.firstName as hrManager_firstName,
+        hr.lastName as hrManager_lastName,
         CONCAT(hr.firstName, ' ', hr.lastName) as hrManager_name,
         u.probationTenure,
         u.employmentType,
@@ -681,19 +879,22 @@ export const allEmployee = async (page, limit) => {
       LEFT JOIN roles r ON u.role_id = r.id
       LEFT JOIN uc_staff_profile m ON u.manager_id = m.id
       LEFT JOIN uc_staff_profile hr ON u.hrManager = hr.id
+      ${whereSql}
       ORDER BY u.created_at DESC
     `;
 
-    // ─── Apply pagination only when page param is provided ──────────────────
+    const queryParams = [...params];
     if (isPagination) {
-      query += ` LIMIT ${limitNumber} OFFSET ${offset}`;
+      query += ` LIMIT ? OFFSET ?`;
+      queryParams.push(limitNumber, offset);
     }
 
-    const [rows] = await pool.query(query);
+    const [rows] = await pool.query(query, queryParams);
 
-    // ─── Total count ────────────────────────────────────────────────────────
+    // ─── Total count (same filters) ─────────────────────────────────────────
     const [countResult] = await pool.query(
-      `SELECT COUNT(*) as total FROM uc_staff_profile`,
+      `SELECT COUNT(*) as total FROM uc_staff_profile u ${whereSql}`,
+      params,
     );
     const total = countResult[0].total;
     const totalPages = isPagination ? Math.ceil(total / limitNumber) : 1;

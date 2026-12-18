@@ -337,19 +337,19 @@ const NAV_ITEMS: NavItem[] = [
     to: "/payroll",
     color: "text-green-700",
   },
-  { label: "HR OPS", icon: Activity, to: "/ops", color: "text-pink-600" },
+  // { label: "HR OPS", icon: Activity, to: "/ops", color: "text-pink-600" },
   {
     label: "HR Policies",
     icon: BookOpen,
     to: "/hr-policies",
-    color: "text-indigo-600",
+    color: "text-pink-600",
   },
-  {
-    label: "Training",
-    icon: GraduationCap,
-    to: "/access",
-    color: "text-teal-600",
-  },
+  // {
+  //   label: "Training",
+  //   icon: GraduationCap,
+  //   to: "/access",
+  //   color: "text-teal-600",
+  // },
 
   {
     label: "Training Videos",

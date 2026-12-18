@@ -12,7 +12,13 @@ interface ApiResponse<T> {
   message?: string;
   isAuthenticated?: boolean;
 }
-
+export interface EmployeeFilters {
+  search?: string;
+  branchId?: string;
+  departmentId?: string;
+  employeeId?: string;
+  status?: string;
+}
 // Login
 export const loginUser = async (data: LoginData): Promise<Employee> => {
   try {
@@ -77,7 +83,6 @@ export const createUser = async (
   formData: Partial<Employee>,
 ): Promise<Employee> => {
   try {
-   
     const response = await axiosInstance.post<ApiResponse<Employee>>(
       `/user`,
       formData,
@@ -114,15 +119,20 @@ export interface PaginatedEmployeeResponse {
 export const getAllEmployees = async (
   page?: number,
   limit?: number,
+  filters?: EmployeeFilters,
 ): Promise<PaginatedEmployeeResponse> => {
   try {
     const params = new URLSearchParams();
 
-    if (page !== undefined && page !== null) {
+    if (page !== undefined && page !== null)
       params.append("page", String(page));
-    }
-    if (limit !== undefined && limit !== null) {
+    if (limit !== undefined && limit !== null)
       params.append("limit", String(limit));
+
+    if (filters) {
+      Object.entries(filters).forEach(([key, value]) => {
+        if (value && value !== "all") params.append(key, value);
+      });
     }
 
     const queryString = params.toString();

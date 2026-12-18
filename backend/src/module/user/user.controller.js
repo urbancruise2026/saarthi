@@ -370,9 +370,19 @@ const getUserDetailsByRole = asyncHandler(async (req, res) => {
 });
 
 const getAllEmployee = asyncHandler(async (req, res) => {
-  const { page, limit } = req.query;
+  const { page, limit, search, branchId, departmentId, employeeId, status } =
+    req.query;
 
-  const employee = await allEmployee(page, limit);
+  const filters = {
+    search,
+    branchId,
+    departmentId,
+    employeeId,
+    // "pending,approved" ya single "pending" dono chalega
+    status: status ? String(status).split(",").filter(Boolean) : [],
+  };
+
+  const employee = await allEmployee(page, limit, filters);
 
   const parsedEmployees = employee.employees.map((emp) => ({
     ...emp,
@@ -380,16 +390,15 @@ const getAllEmployee = asyncHandler(async (req, res) => {
     experience: emp.experience ? JSON.parse(emp.experience) : [],
   }));
 
-  res.status(200).json(
-    new ApiResponse(
-      200,
-      {
-        ...employee,
-        employees: parsedEmployees, // 🔥 parsed data replace
-      },
-      "All Employee fetched successfully",
-    ),
-  );
+  res
+    .status(200)
+    .json(
+      new ApiResponse(
+        200,
+        { ...employee, employees: parsedEmployees },
+        "All Employee fetched successfully",
+      ),
+    );
 });
 
 // controller
