@@ -280,3 +280,23 @@ export const getEmployees = async (branchId?: number | string) => {
     throw error;
   }
 };
+
+export const updateEmployeeActiveStatus = async (
+  id: number | string,
+  is_active: 0 | 1,
+) => {
+  try {
+    const response = await axiosInstance.patch(`/user/active-status/${id}`, {
+      is_active,
+    });
+
+    if (response.data?.success) {
+      return response.data.data as { id: number; is_active: 0 | 1 };
+    }
+    throw new Error(response.data?.message || "Failed to update active status");
+  } catch (error: any) {
+    throw new Error(
+      error.response?.data?.message || error.message || "Something went wrong",
+    );
+  }
+};

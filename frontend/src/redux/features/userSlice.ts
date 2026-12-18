@@ -14,6 +14,7 @@ import {
   getHREmployees,
   getEmployees,
   EmployeeFilters,
+  updateEmployeeActiveStatus,
 } from "./userAPi";
 
 // ─── Pagination Meta Type ────────────────────────────────────────────────────
@@ -233,6 +234,21 @@ export const fetchHREmployeesThunk = createAsyncThunk<
     return rejectWithValue(error.message || "Failed to fetch HR employees");
   }
 });
+
+export const toggleEmployeeActiveThunk = createAsyncThunk<
+  { id: number; is_active: 0 | 1 },
+  { userId: number | string; is_active: 0 | 1 },
+  { rejectValue: string }
+>(
+  "Employee/toggleActive",
+  async ({ userId, is_active }, { rejectWithValue }) => {
+    try {
+      return await updateEmployeeActiveStatus(userId, is_active);
+    } catch (error: any) {
+      return rejectWithValue(error.message || "Failed to update active status");
+    }
+  },
+);
 
 // ─── Slice ────────────────────────────────────────────────────────────────────
 const EmployeeSlice = createSlice({
@@ -522,6 +538,20 @@ const EmployeeSlice = createSlice({
       )
       .addCase(fetchEmployeeListThunk.rejected, (state, action) => {
         state.loading = false;
+        state.error = action.payload as string;
+      })
+      .addCase(toggleEmployeeActiveThunk.fulfilled, (state, action) => {
+        const index = state.employees.findIndex(
+          (e) => e.id === action.payload.id,
+        );
+        if (index !== -1) {
+          state.employees[index] = {
+            ...state.employees[index],
+            is_active: action.payload.is_active,
+          };
+        }
+      })
+      .addCase(toggleEmployeeActiveThunk.rejected, (state, action) => {
         state.error = action.payload as string;
       });
   },

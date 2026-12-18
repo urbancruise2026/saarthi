@@ -24,6 +24,7 @@ import {
   getEmployeeList,
   getActiveEmployeesGrouped,
   getActiveEmployeeCountByOffice,
+  updateStaffActiveStatus,
 } from "./user.model.js";
 
 import {
@@ -663,6 +664,52 @@ const getActiveEmployeeCountByOfficeController = asyncHandler(
   },
 );
 
+const toggleEmployeeActive = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const { is_active } = req.body;
+
+  if (
+    is_active === undefined ||
+    ![0, 1, true, false, "0", "1"].includes(is_active)
+  ) {
+    return res
+      .status(400)
+      .json(new ApiResponse(400, null, "is_active must be 0 or 1"));
+  }
+
+  const active = Number(is_active) === 1 || is_active === true;
+
+  // Khud ko deactivate karne se rokna (req.user ka shape apne hisaab se adjust karo)
+  if (!active && req.user && Number(req.user.id) === Number(id)) {
+    return res
+      .status(400)
+      .json(new ApiResponse(400, null, "You cannot deactivate yourself"));
+  }
+
+  const result = await updateStaffActiveStatus(id, active);
+
+  if (!result.affectedRows) {
+    return res
+      .status(404)
+      .json(new ApiResponse(404, null, "Employee not found"));
+  }
+
+  // Optional: inactive hote hi uske saare login sessions band kar do
+  // if (!active) await revokeSessions(Number(id), null, "deactivated");
+
+  res
+    .status(200)
+    .json(
+      new ApiResponse(
+        200,
+        { id: Number(id), is_active: active ? 1 : 0 },
+        active ? "Employee activated" : "Employee deactivated",
+      ),
+    );
+});
+
+
+
 export {
   registerUser,
   loginUser,
@@ -682,4 +729,5 @@ export {
   getAllEmployeesWithShiftController,
   getActiveEmployeesGroupedController,
   getActiveEmployeeCountByOfficeController,
+  toggleEmployeeActive
 };

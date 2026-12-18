@@ -14,6 +14,7 @@ import {
   getUserDetailsByRole,
   loginUser,
   registerUser,
+  toggleEmployeeActive,
   updateEmployeeStatusController,
   updateUserByIdController,
   updateUserRoleManagerDepartment,
@@ -43,9 +44,11 @@ router
 router.route("/by-role/:id").get(getUserDetailsByRole);
 router.route("/update/:id").put(updateUserByIdController);
 router.route("/updatestatus/:id").patch(updateEmployeeStatusController);
+router.route("/active-status/:id").patch(toggleEmployeeActive);
 router.route("/active-grouped").get(getActiveEmployeesGroupedController);
 router.route("/active-count").get(getActiveEmployeeCountByOfficeController);
 // Dynamic routes sabse last
+
 router.route("/:id").get(getSingaleUser).put(updateUserRoleManagerDepartment);
 
 export default router;

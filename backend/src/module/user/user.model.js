@@ -1461,3 +1461,11 @@ export const getActiveEmployeeCountByOffice = async () => {
     })),
   };
 };
+
+export const updateStaffActiveStatus = async (staffId, isActive) => {
+  const [result] = await pool.query(
+    "UPDATE uc_staff SET is_active = ?, updated_at = NOW() WHERE id = ?",
+    [isActive ? 1 : 0, staffId],
+  );
+  return { affectedRows: result.affectedRows };
+};

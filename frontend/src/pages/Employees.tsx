@@ -2,7 +2,23 @@ import { useEffect, useState, useRef } from "react";
 import { useAppDispatch } from "@/hooks/useRedux";
 import { StatusBadge } from "@/components/StatusBadge";
 
-import { Search, Filter, Eye, Pencil, FileEdit } from "lucide-react";
+import {
+  Search,
+  Eye,
+  Pencil,
+  FileEdit,
+  MoreVertical,
+  UserCheck,
+  UserX,
+  MoreHorizontal,
+} from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -19,6 +35,7 @@ import { RootState } from "@/redux/store";
 import {
   fetchEmployeesByStatusThunk,
   fetchEmployeesThunk,
+  toggleEmployeeActiveThunk,
 } from "@/redux/features/userSlice";
 import { toast } from "sonner";
 import { fetchDepartments } from "@/redux/features/department/departmentSlice";
@@ -161,6 +178,22 @@ export default function Employees() {
     prevEmployeesRef.current = employees;
   }, [employees]);
 
+  const handleToggleActive = async (emp: any) => {
+    const next: 0 | 1 = Number(emp.is_active) === 1 ? 0 : 1;
+    const name = `${emp.firstName ?? ""} ${emp.lastName ?? ""}`.trim();
+
+    if (!window.confirm(`${next ? "Activate" : "Deactivate"} ${name}?`)) return;
+
+    try {
+      await dispatch(
+        toggleEmployeeActiveThunk({ userId: emp.id, is_active: next }),
+      ).unwrap();
+      toast.success(`${name} ${next ? "activated" : "deactivated"}`);
+    } catch (err: any) {
+      toast.error(typeof err === "string" ? err : "Failed to update");
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -248,6 +281,9 @@ export default function Employees() {
                   Joining Date
                 </th>
                 <th className="text-left px-4 py-3 text-sm uppercase">
+                  Active
+                </th>
+                <th className="text-left px-4 py-3 text-sm uppercase">
                   Status
                 </th>
                 <th className="text-left px-4 py-3 text-sm uppercase">
@@ -258,14 +294,14 @@ export default function Employees() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-4">
+                  <td colSpan={7} className="px-4 py-4">
                     <SkeletonLoader type="table" />
                   </td>
                 </tr>
               ) : employees.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-4 py-12 text-center text-muted-foreground"
                   >
                     No employees found.
@@ -316,9 +352,22 @@ export default function Employees() {
                       {formatDate(emp.joiningDate)}
                     </td>
                     <td className="px-4 py-3.5">
+                      {Number(emp.is_active) === 1 ? (
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700 border border-green-200">
+                          <span className="w-1.5 h-1.5 rounded-full bg-green-600" />
+                          Active
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700 border border-red-200">
+                          <span className="w-1.5 h-1.5 rounded-full bg-red-600" />
+                          Inactive
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3.5">
                       <StatusBadge status={emp.status} />
                     </td>
-                    <td
+                    {/* <td
                       className="px-4 py-3"
                       onClick={(e) => e.stopPropagation()}
                     >
@@ -354,6 +403,71 @@ export default function Employees() {
                           <FileEdit size={15} />
                         </button>
                       </div>
+                    </td> */}
+
+                    <td
+                      className="px-4 py-3"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            title="Actions"
+                            className="w-9 h-9 flex items-center justify-center rounded-lg bg-purple-400 text-white hover:bg-purple-600 transition-colors focus:outline-none"
+                          >
+                            <MoreHorizontal size={18} />
+                          </button>
+                        </DropdownMenuTrigger>
+
+                        <DropdownMenuContent
+                          align="end"
+                          className="w-56 p-1 bg-white border border-gray-100 shadow-lg rounded-xl"
+                        >
+                          <DropdownMenuItem
+                            onClick={() => setSelectedViewId(emp.id)}
+                            className="cursor-pointer rounded-lg py-2 gap-2 focus:bg-green-50 focus:text-green-700"
+                          >
+                            <Eye size={15} className="text-green-600" />
+                            View Profile
+                          </DropdownMenuItem>
+
+                          <DropdownMenuItem
+                            onClick={() => setEditOnboardingId(emp.id)}
+                            className="cursor-pointer rounded-lg py-2 gap-2 focus:bg-blue-50 focus:text-blue-700"
+                          >
+                            <Pencil size={15} className="text-blue-500" />
+                            Edit Onboarding Form
+                          </DropdownMenuItem>
+
+                          <DropdownMenuItem
+                            onClick={() => setSelectedEmploymentId(emp.id)}
+                            className="cursor-pointer rounded-lg py-2 gap-2 focus:bg-orange-50 focus:text-orange-700"
+                          >
+                            <FileEdit size={15} className="text-orange-500" />
+                            Edit Employment Details
+                          </DropdownMenuItem>
+
+                          <DropdownMenuSeparator className="my-1 bg-gray-100" />
+
+                          {Number(emp.is_active) === 1 ? (
+                            <DropdownMenuItem
+                              onClick={() => handleToggleActive(emp)}
+                              className="cursor-pointer rounded-lg py-2 gap-2 text-red-600 focus:bg-red-50 focus:text-red-700"
+                            >
+                              <UserX size={15} />
+                              Deactivate
+                            </DropdownMenuItem>
+                          ) : (
+                            <DropdownMenuItem
+                              onClick={() => handleToggleActive(emp)}
+                              className="cursor-pointer rounded-lg py-2 gap-2 text-green-600 focus:bg-green-50 focus:text-green-700"
+                            >
+                              <UserCheck size={15} />
+                              Activate
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </td>
                   </tr>
                 ))
