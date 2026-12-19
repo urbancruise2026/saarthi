@@ -110,14 +110,45 @@ export const createAccessControl = async (
 // GET ALL
 // GET /api/access-control
 // ==============================
-export const getAllAccessControls = async (): Promise<IAccessControl[]> => {
+export interface IPagination {
+  total: number;
+  totalPages: number;
+  page: number;
+  limit: number;
+  hasPrevPage: boolean;
+  hasNextPage: boolean;
+}
+
+export interface AccessControlListParams {
+  page: number;
+  limit: number;
+  filters?: Record<string, string | number | number[] | undefined>;
+}
+
+export const getAllAccessControls = async ({
+  page,
+  limit,
+  filters = {},
+}: AccessControlListParams): Promise<{
+  data: IAccessControl[];
+  pagination: IPagination | null;
+}> => {
+  // arrays ko comma-separated string bana do (backend toIdArray handle karta hai)
+  const clean: Record<string, any> = {};
+  Object.entries(filters).forEach(([k, v]) => {
+    if (v === undefined || v === null || v === "" || v === "all") return;
+    clean[k] = Array.isArray(v) ? v.join(",") : v;
+  });
+
   try {
-    const response =
-      await axiosInstance.get<ApiResponse<IAccessControl[]>>(`/access-control`);
-    if (response.data.success && response.data.data) {
-      return response.data.data;
-    }
-    return [];
+    const response = await axiosInstance.get<
+      ApiResponse<IAccessControl[]> & { pagination?: IPagination }
+    >(`/access-control`, { params: { page, limit, ...clean } });
+
+    return {
+      data: response.data.data ?? [],
+      pagination: response.data.pagination ?? null,
+    };
   } catch (error) {
     const err = error as AxiosError<ApiResponse<null>>;
     console.error("GetAll Error:", err.response?.data?.message || err.message);

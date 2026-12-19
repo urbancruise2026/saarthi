@@ -32,7 +32,7 @@ export default function EmployeeFilter({
   onChange,
   branchId,
   includeAllOption = true,
-  className = "w-full sm:w-[220px] h-10",
+  className,
 }: EmployeeFilterProps) {
   const dispatch = useAppDispatch();
   const [open, setOpen] = useState(false);
@@ -40,7 +40,7 @@ export default function EmployeeFilter({
   const employeeList = useAppSelector(
     (state: RootState) => state.user.employeeList,
   );
-
+  const hasCustomStyle = Boolean(className && className.trim().length > 0);
   useEffect(() => {
     dispatch(
       fetchEmployeeListThunk(
@@ -70,16 +70,28 @@ export default function EmployeeFilter({
           variant="outline"
           role="combobox"
           className={cn(
-            className,
-            "justify-between rounded-xl border border-orange-200 hover:bg-orange-100 text-orange-700 shadow-sm transition-all focus:ring-2 focus:ring-orange-300",
+            "w-full sm:w-[220px] h-10 justify-between rounded-xl shadow-sm transition-all",
+            hasCustomStyle
+              ? className
+              : "border border-orange-200 hover:bg-orange-100 text-orange-700 focus:ring-2 focus:ring-orange-300",
           )}
         >
           <div className="flex items-center gap-2 truncate">
-            <User className="h-4 w-4 text-sky-600 shrink-0" />
+            <User
+              className={cn(
+                "h-4 w-4 shrink-0",
+                hasCustomStyle ? "text-current" : "text-sky-600",
+              )}
+            />
             <span className="truncate">{selectedLabel}</span>
           </div>
 
-          <ChevronsUpDown className="ml-2 h-4 w-4 text-sky-600 opacity-70" />
+          <ChevronsUpDown
+            className={cn(
+              "ml-2 h-4 w-4 opacity-70",
+              hasCustomStyle ? "text-current" : "text-sky-600",
+            )}
+          />
         </Button>
       </PopoverTrigger>
 

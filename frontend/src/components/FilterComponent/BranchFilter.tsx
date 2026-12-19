@@ -52,7 +52,12 @@ export default function BranchFilter({
         )}
       >
         <div className="flex items-center gap-2">
-          <Building2 className="h-4 w-4 text-orange-600" />
+          <Building2
+            className={cn(
+              "h-4 w-4",
+              hasCustomStyle ? "text-current" : "text-orange-600",
+            )}
+          />
           <SelectValue placeholder={placeholder} />
         </div>
       </SelectTrigger>

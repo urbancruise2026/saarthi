@@ -1,16 +1,16 @@
 import express from "express";
 import {
-  getAll,
   getByEmployeeId,
   create,
   update,
   remove,
   getHierarchy,
+  getAllAccessControlsForPinaak,
 } from "./Accesscontrol.controller.js";
 
 const router = express.Router();
 
-router.get("/", getAll);
+router.get("/", getAllAccessControlsForPinaak);
 router.get("/employee/:employeeId", getByEmployeeId);
 router.post("/", create);
 router.put("/:id", update);

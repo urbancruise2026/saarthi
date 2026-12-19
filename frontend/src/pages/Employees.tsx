@@ -193,7 +193,8 @@ export default function Employees() {
       toast.error(typeof err === "string" ? err : "Failed to update");
     }
   };
-
+  const filterCls =
+    "border-2 border-purple-200 bg-white text-purple-700 hover:bg-purple-50 hover:border-purple-300 focus:ring-2 focus:ring-purple-300";
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -222,17 +223,23 @@ export default function Employees() {
             />
           </div>
 
-          <BranchFilter value={branchFilter} onChange={handleBranchChange} />
+          <BranchFilter
+            value={branchFilter}
+            onChange={handleBranchChange}
+            className={filterCls}
+          />
 
           <DepartmentFilter
             value={departmentFilter}
             onChange={handleDepartmentChange}
+            className={filterCls}
           />
 
           <EmployeeFilter
             value={employeeFilter}
             onChange={handleEmployeeChange}
             branchId={branchFilter}
+            className={filterCls}
           />
 
           <Select
@@ -241,7 +248,9 @@ export default function Employees() {
               handleStatusChange(v as EmployeeStatus | "all")
             }
           >
-            <SelectTrigger className="w-full sm:w-36 border-2 border-purple-300">
+            <SelectTrigger
+              className={`w-full sm:w-36 h-10 rounded-xl shadow-sm transition-all ${filterCls}`}
+            >
               <SelectValue placeholder="Status" />
             </SelectTrigger>
             <SelectContent>
@@ -256,7 +265,7 @@ export default function Employees() {
 
           <button
             onClick={clearFilters}
-            className="h-9 px-3 text-sm rounded-lg border border-purple-200 text-purple-600 hover:bg-purple-50"
+            className="h-10 px-3 text-sm rounded-xl border-2 border-purple-200 text-purple-600 hover:bg-purple-50 hover:border-purple-300 transition-colors"
           >
             Clear
           </button>

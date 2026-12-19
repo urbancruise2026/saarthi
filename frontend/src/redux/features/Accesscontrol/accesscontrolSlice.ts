@@ -10,8 +10,10 @@ import {
 } from "./accesscontrolApi";
 
 import type {
+  AccessControlListParams,
   EmployeeAssignmentForm,
   IHierarchyCountry,
+  IPagination,
 } from "./accesscontrolApi";
 
 interface AccessControlState {
@@ -25,6 +27,7 @@ interface AccessControlState {
   successMessage: string | null;
   hierarchy: IHierarchyCountry[];
   hierarchyLoading: boolean;
+  pagination: IPagination | null;
 }
 
 const initialState: AccessControlState = {
@@ -38,6 +41,7 @@ const initialState: AccessControlState = {
   successMessage: null,
   hierarchy: [],
   hierarchyLoading: false,
+  pagination: null,
 };
 
 // ==============================
@@ -63,12 +67,12 @@ export const createAccessControlThunk = createAsyncThunk<
 // GET ALL
 // ==============================
 export const fetchAccessControlListThunk = createAsyncThunk<
-  IAccessControl[],
-  void,
+  { data: IAccessControl[]; pagination: IPagination | null },
+  AccessControlListParams,
   { rejectValue: string }
->("accessControl/fetchList", async (_, { rejectWithValue }) => {
+>("accessControl/fetchList", async (params, { rejectWithValue }) => {
   try {
-    return await getAllAccessControls();
+    return await getAllAccessControls(params);
   } catch (error: any) {
     return rejectWithValue(
       error?.response?.data?.message ||
@@ -209,13 +213,11 @@ const accessControlSlice = createSlice({
         state.loading = true;
         state.error = null;
       })
-      .addCase(
-        fetchAccessControlListThunk.fulfilled,
-        (state, action: PayloadAction<IAccessControl[]>) => {
-          state.loading = false;
-          state.accessControlList = action.payload;
-        },
-      )
+      .addCase(fetchAccessControlListThunk.fulfilled, (state, action) => {
+        state.loading = false;
+        state.accessControlList = action.payload.data;
+        state.pagination = action.payload.pagination;
+      })
       .addCase(fetchAccessControlListThunk.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload || "Failed to fetch list";

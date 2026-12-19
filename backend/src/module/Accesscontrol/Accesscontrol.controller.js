@@ -1,10 +1,10 @@
 import {
-  getAllAccessControls,
   getAccessControlByEmployeeId,
   insertAccessControl,
   updateAccessControl,
   deleteAccessControl,
   getFullHierarchy,
+  getAllAccess,
 } from "./Accesscontrol.model.js";
 import { pool } from "../../config/mySqlDB.js";
 
@@ -290,10 +290,35 @@ const validateAndResolveLocation = async (payload, roleName, subDeptName) => {
 // GET ALL
 // GET /api/access-control
 // ==============================
-export const getAll = async (req, res) => {
+export const getAllAccessControlsForPinaak = async (req, res) => {
   try {
-    const data = await getAllAccessControls();
-    return res.status(200).json({ success: true, data });
+    const {
+      page,
+      limit,
+      search,
+      employee_ids,
+      department_ids,
+      subdepartment_ids,
+      role_ids,
+      region_ids,
+      zone_ids,
+      city_ids,
+    } = req.query;
+
+    const { data, pagination } = await getAllAccess({
+      page,
+      limit,
+      search,
+      employee_ids,
+      department_ids,
+      subdepartment_ids,
+      role_ids,
+      region_ids,
+      zone_ids,
+      city_ids,
+    });
+
+    return res.status(200).json({ success: true, data, pagination });
   } catch (error) {
     console.error("getAll error:", error);
     return res.status(500).json({ success: false, message: error.message });

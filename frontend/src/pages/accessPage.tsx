@@ -1,240 +1,49 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@/components/ui/select";
-import { Button } from "@/components/ui/button";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { useAppDispatch, useAppSelector } from "@/hooks/useRedux";
 import { fetchEmployeesThunk } from "@/redux/features/userSlice";
-import {
-  fetchDepartmentRoles,
-  fetchDepartments,
-  fetchSubDepartmentRoles,
-} from "@/redux/features/department/departmentSlice";
-import {
-  fetchZoneCities,
-  fetchCityById,
-} from "@/redux/features/ZoneCity/zoneCitySlice";
-import { fetchZonesByRegionId } from "@/redux/features/Zone/zoneSlice";
-import { fetchRegionsByCountryId } from "@/redux/features/Region/regionSlice";
+import { fetchDepartments } from "@/redux/features/department/departmentSlice";
 import { fetchCountries } from "@/redux/features/Country/countrySlice";
 import {
-  createAccessControlThunk,
   deleteAccessControlThunk,
   fetchAccessControlListThunk,
-  updateAccessControlThunk,
 } from "@/redux/features/Accesscontrol/accesscontrolSlice";
-import type { EmployeeAssignmentForm } from "@/redux/features/Accesscontrol/accesscontrolApi";
+import { getHierarchy } from "@/redux/features/Accesscontrol/accesscontrolApi";
+import type { IHierarchyCountry } from "@/redux/features/Accesscontrol/accesscontrolApi";
 
-import HierarchyDialog from "../components/Hierarchy/HierarchyDialog"; // apna sahi path lagao
-// ============================
-// Types
-// ============================
-type EmployeeAssignmentEntry = {
-  id: number;
-  employee_id: number;
-  employeeName: string;
-  department_id: number;
-  departmentName: string;
-  subDepartment_id: number;
-  subDepartmentName: string;
-  role_id: number;
-  roleName: string;
-  region_ids: number[];
-  regionNames: string;
-  zone_ids: number[];
-  zoneNames: string;
-  city_ids: number[];
-  cityNames: string;
-  manager_id: number | null;
-  manager_name: string;
-  country_id: number | null;
-};
+import { mapAssignments } from "@/components/accesspinnaak/mapAssignments";
+import { useAssignmentFilters } from "@/components/accesspinnaak/useAssignmentFilters";
+import { useAssignmentForm } from "@/components/accesspinnaak/useAssignmentForm";
+import AssignmentFilters from "@/components/accesspinnaak/AssignmentFilters";
+import AssignmentTable from "@/components/accesspinnaak/AssignmentTable";
+import AssignmentFormDialog from "@/components/accesspinnaak/AssignmentFormDialog";
+import DeleteAssignmentDialog from "@/components/accesspinnaak/DeleteAssignmentDialog";
+import HierarchyDialog from "@/components/Hierarchy/HierarchyDialog";
+import { Pagination } from "@/components/Pagination/Pagination";
 
-type FieldProps = {
-  label: string;
-  required?: boolean;
-  error?: boolean;
-  children: React.ReactNode;
-};
+// ------------------------------------------------------------------
+// UI filter state -> backend query params
+// ⚠️ Left side = backend param names (fixed).
+// Right side (f.xxx) = tumhare useAssignmentFilters ki keys.
+// Agar tumhari keys alag hain to sirf yahan badalna hai.
+// ------------------------------------------------------------------
+const buildApiFilters = (f: any = {}) => ({
+  search: f.search,
+  employee_ids: f.employee_ids,
+  region_ids: f.region_ids,
+  zone_ids: f.zone_ids,
+  city_ids: f.city_ids,
+});
 
-type LocationVisibility = {
-  showRegion: boolean;
-  showZone: boolean;
-  showCity: boolean;
-};
-
-// ============================
-// MultiSelect Component
-// ============================
-type MultiSelectProps = {
-  options: { id: number; name: string }[];
-  selected: number[];
-  onChange: (ids: number[]) => void;
-  placeholder?: string;
-  disabled?: boolean;
-  error?: boolean;
-  disabledIds?: Set<number>;
-  fieldName?: string;
-};
-
-function MultiSelect({
-  options,
-  selected,
-  onChange,
-  placeholder,
-  disabled,
-  error,
-  disabledIds = new Set(),
-  fieldName = "field",
-}: MultiSelectProps) {
-  console.log(
-    `MultiSelect [${fieldName}] rendering, disabledIds:`,
-    Array.from(disabledIds),
-  );
-
-  const toggle = (id: number) => {
-    if (disabledIds.has(id)) {
-      console.log(
-        `MultiSelect [${fieldName}]: ID ${id} is disabled, ignoring toggle`,
-      );
-      return;
-    }
-    console.log(`MultiSelect [${fieldName}] toggling ID:`, id);
-    onChange(
-      selected.includes(id)
-        ? selected.filter((s) => s !== id)
-        : [...selected, id],
-    );
-  };
-
-  return (
-    <div
-      className={`rounded-md border ${error ? "border-red-500" : ""} ${
-        disabled ? "pointer-events-none bg-muted opacity-50" : ""
-      }`}
-    >
-      {options.length === 0 ? (
-        <p className="p-3 text-xs text-muted-foreground">
-          {placeholder || "No options available"}
-        </p>
-      ) : (
-        <div className="max-h-36 overflow-y-auto">
-          {options.map((opt) => {
-            const isDisabled = disabledIds.has(opt.id);
-            return (
-              <label
-                key={opt.id}
-                className={`flex cursor-pointer items-center gap-2 border-b px-3 py-2 text-sm last:border-0 ${
-                  isDisabled
-                    ? "cursor-not-allowed bg-muted/50 opacity-50"
-                    : "hover:bg-muted"
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={selected.includes(opt.id)}
-                  onChange={() => toggle(opt.id)}
-                  disabled={isDisabled}
-                  className="rounded"
-                />
-                <span>{opt.name}</span>
-                {isDisabled && (
-                  <span className="ml-auto text-xs text-red-400">
-                    Already assigned
-                  </span>
-                )}
-              </label>
-            );
-          })}
-        </div>
-      )}
-      {selected.length > 0 && (
-        <p className="border-t bg-blue-50 px-3 py-1 text-xs text-blue-600">
-          {selected.length} selected
-        </p>
-      )}
-    </div>
-  );
-}
-
-// ============================
-// Location visibility rules
-// ============================
-const TELE_SALES_SUBDEPT = "tele-sales";
-const PRE_SALES_SUBDEPT = "pre-sales";
-
-function getLocationVisibility(
-  subDepartmentName: string,
-  roleName: string,
-): LocationVisibility {
-  const subDept = subDepartmentName.trim().toLowerCase();
-  const role = roleName.trim().toLowerCase();
-
-  if (subDept === TELE_SALES_SUBDEPT) {
-    if (role === "city manager")
-      return { showRegion: false, showZone: true, showCity: false };
-    if (role === "team leader-sales" || role === "travel advisor")
-      return { showRegion: false, showZone: false, showCity: true };
-    if (role === "regional head-sales")
-      return { showRegion: true, showZone: false, showCity: false };
-    return { showRegion: true, showZone: true, showCity: true };
-  }
-
-  if (subDept === PRE_SALES_SUBDEPT) {
-    if (role === "pre-sales manager")
-      return { showRegion: true, showZone: false, showCity: false };
-    if (role === "pre-sales team leader")
-      return { showRegion: false, showZone: true, showCity: false };
-    if (role === "pre-sales executive")
-      return { showRegion: false, showZone: false, showCity: true };
-    return { showRegion: true, showZone: true, showCity: true };
-  }
-
-  return { showRegion: true, showZone: true, showCity: true };
-}
-
-const defaultForm: EmployeeAssignmentForm = {
-  employee_id: null,
-  department_id: null,
-  subDepartment_id: null,
-  role_id: null,
-  region_ids: [],
-  zone_ids: [],
-  city_ids: [],
-  manager_id: null,
-  manager_name: "",
-  country_id: null,
-};
-
-function F({ label, required, error, children }: FieldProps) {
-  return (
-    <div className="space-y-2">
-      <label className="text-sm font-medium">
-        {label} {required && <span className="text-red-500">*</span>}
-      </label>
-      {children}
-      {error && <p className="text-xs text-red-500">This field is required</p>}
-    </div>
-  );
-}
-
-// ============================
-// Main Component
-// ============================
 export default function EmployeeManager() {
   const dispatch = useAppDispatch();
 
@@ -247,953 +56,180 @@ export default function EmployeeManager() {
   );
   const {
     accessControlList = [],
+    pagination = null,
     loading: listLoading = false,
     createLoading = false,
     updateLoading = false,
     deleteLoading = false,
   } = useAppSelector((state: any) => state.accessControl || {});
 
-  const [openFormDialog, setOpenFormDialog] = useState(false);
+  const [openHierarchyDialog, setOpenHierarchyDialog] = useState(false);
   const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
-  const [editId, setEditId] = useState<number | null>(null);
-  const [showErrors, setShowErrors] = useState(false);
-  const [form, setForm] = useState<EmployeeAssignmentForm>(defaultForm);
-  const [showCountryDropdown, setShowCountryDropdown] = useState(false);
 
-  const [subDepartments, setSubDepartments] = useState<any[]>([]);
-  const [roles, setRoles] = useState<any[]>([]);
-  const [regions, setRegions] = useState<any[]>([]);
-  const [zones, setZones] = useState<any[]>([]);
-  const [cities, setCities] = useState<any[]>([]);
+  // ---------- Backend pagination state ----------
+  const [currentPage, setCurrentPage] = useState(1);
+  const [limit, setLimit] = useState(10);
 
-  const [currentSubDeptName, setCurrentSubDeptName] = useState("");
-  const [currentRoleName, setCurrentRoleName] = useState("");
-
-  const [openHierarchyDialog, setOpenHierarchyDialog] = useState(false);
-  const availableCountries = useMemo(() => {
-    const countryMap = new Map<number, string>();
-    employees.forEach((emp: any) => {
-      const cid = Number(emp.country_id ?? emp.countryId ?? 0);
-      if (cid) countryMap.set(cid, cid === 1 ? "India" : `Country ${cid}`);
-    });
-    if (!countryMap.has(1)) {
-      countryMap.set(1, "India");
-    }
-    return Array.from(countryMap.entries()).map(([id, name]) => ({
-      id,
-      name,
-    }));
-  }, [employees]);
-
-  const locationVisibility = useMemo(
-    () => getLocationVisibility(currentSubDeptName, currentRoleName),
-    [currentSubDeptName, currentRoleName],
-  );
-
-  // ============================
-  // Already Assigned IDs
-  // ============================
-  const alreadyAssignedIds = useMemo(() => {
-    const regionIds = new Set<number>();
-    const zoneIds = new Set<number>();
-    const cityIds = new Set<number>();
-
-    const currentSubDeptId = form.subDepartment_id;
-    const currentRoleId = form.role_id;
-
-    if (!currentSubDeptId || !currentRoleId) {
-      return { regionIds, zoneIds, cityIds };
-    }
-
-    // ✅ Allow duplicate city assignment for these roles
-    const allowDuplicateCityRoles = ["travel advisor", "pre-sales executive"];
-    const currentRoleLower = currentRoleName.trim().toLowerCase();
-
-    if (allowDuplicateCityRoles.includes(currentRoleLower)) {
-      console.log(
-        `Role "${currentRoleName}" allows duplicate city assignment — skipping disabled IDs`,
-      );
-      return { regionIds, zoneIds, cityIds };
-    }
-
-    accessControlList.forEach((item: any) => {
-      if (editId !== null && item.id === editId) return;
-
-      const itemSubDeptId = Number(
-        item.subdepartment_id || item.subDepartment_id,
-      );
-      const itemRoleId = Number(item.role_id);
-
-      const isSameSubDeptAndRole =
-        currentSubDeptId &&
-        currentRoleId &&
-        itemSubDeptId === Number(currentSubDeptId) &&
-        itemRoleId === Number(currentRoleId);
-
-      if (isSameSubDeptAndRole) {
-        (item.region_ids || []).forEach((id: number) => regionIds.add(id));
-        (item.zone_ids || []).forEach((id: number) => zoneIds.add(id));
-        (item.city_ids || []).forEach((id: number) => cityIds.add(id));
-      }
-    });
-
-    return { regionIds, zoneIds, cityIds };
-  }, [
-    accessControlList,
-    editId,
-    form.subDepartment_id,
-    form.role_id,
-    currentRoleName,
-  ]);
-
-  // ============================
-  // Validation
-  // ============================
-  const errors = useMemo(() => {
-    const obj: Record<string, boolean> = {};
-    if (!form.employee_id) obj.employee_id = true;
-    if (!form.department_id) obj.department_id = true;
-    if (!form.subDepartment_id) obj.subDepartment_id = true;
-    if (!form.role_id) obj.role_id = true;
-    if (locationVisibility.showRegion && form.region_ids.length === 0)
-      obj.region_ids = true;
-    if (locationVisibility.showZone && form.zone_ids.length === 0)
-      obj.zone_ids = true;
-    if (locationVisibility.showCity && form.city_ids.length === 0)
-      obj.city_ids = true;
-    return obj;
-  }, [form, locationVisibility]);
-
-  const hasErrors = useMemo(() => Object.keys(errors).length > 0, [errors]);
-
-  useEffect(() => {
-    console.log("=== Form state changed ===");
-    console.log("subDepartment_id:", form.subDepartment_id);
-    console.log("role_id:", form.role_id);
-  }, [form.subDepartment_id, form.role_id]);
-
+  // Dropdown data (ek baar)
   useEffect(() => {
     dispatch(fetchEmployeesThunk());
     dispatch(fetchDepartments());
-    dispatch(fetchAccessControlListThunk());
     dispatch(fetchCountries());
   }, [dispatch]);
 
-  // ============================
-  // Helpers
-  // ============================
-  const resetForm = () => {
-    setForm(defaultForm);
-    setEditId(null);
-    setShowErrors(false);
-    setShowCountryDropdown(false);
-    setSubDepartments([]);
-    setRoles([]);
-    setRegions([]);
-    setZones([]);
-    setCities([]);
-    setCurrentSubDeptName("");
-    setCurrentRoleName("");
-  };
+  // Region / zone / city dropdown options ke liye hierarchy.
+  // Slice wali hierarchy HierarchyDialog ke saath share hoti hai, isliye
+  // yahan alag local state me laate hain (har country ke liye + bina country ke).
+  const [hierarchyData, setHierarchyData] = useState<IHierarchyCountry[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        // countries kabhi array, kabhi { data: [...] } ho sakta hai
+        const countryList: any[] = Array.isArray(countries)
+          ? countries
+          : Array.isArray((countries as any)?.data)
+            ? (countries as any).data
+            : [];
+        const ids = countryList.map((c) => Number(c?.id)).filter((n) => n > 0);
+        const results = await Promise.all([
+          getHierarchy().catch(() => [] as IHierarchyCountry[]),
+          ...ids.map((id) =>
+            getHierarchy(id).catch(() => [] as IHierarchyCountry[]),
+          ),
+        ]);
+        if (!cancelled)
+          setHierarchyData(results.flat().filter((c) => c && c.id));
+      } catch (e) {
+        console.error("Hierarchy options load failed", e);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [countries]);
 
-  const getEmployeeFullName = (emp: any) => {
-    const first = emp?.firstName || emp?.first_name || "";
-    const last = emp?.lastName || emp?.last_name || "";
-    return `${first} ${last}`.trim();
-  };
+  const assignments = useMemo(
+    () => mapAssignments(accessControlList, employees, departments),
+    [accessControlList, employees, departments],
+  );
 
-  const getDepartmentName = (id: number | null) => {
-    if (!id) return "";
-    const d = departments.find((x: any) => Number(x.id) === Number(id));
-    return d?.department_name || d?.name || "";
-  };
+  // Ab ye hook sirf filter STATE sambhalta hai.
+  // Data filter backend karega, isliye `filtersCtrl.filtered` use nahi hoga.
+  const filtersCtrl = useAssignmentFilters();
 
-  const loadRegionsByCountry = async (countryId: number) => {
-    console.log("Loading regions for country:", countryId);
-    try {
-      const res: any = await dispatch(
-        fetchRegionsByCountryId(countryId),
-      ).unwrap();
-      console.log("Regions API response:", res);
-      const fetched = res?.data || res || [];
-      console.log("Fetched regions:", fetched);
-      setRegions(Array.isArray(fetched) ? fetched : []);
-    } catch (err) {
-      console.error("Error loading regions:", err);
-      setRegions([]);
-    }
-  };
+  // Dropdown options poori lists se (sirf current page se nahi)
+  const filterOptions = useMemo(() => {
+    const employeeOpts = (employees as any[])
+      .map((e) => ({
+        id: Number(e.id),
+        name: `${e.firstName ?? ""} ${e.lastName ?? ""}`.trim(),
+      }))
+      .filter((o) => o.id && o.name)
+      .sort((a, b) => a.name.localeCompare(b.name));
 
-  // ============================
-  // Manager location access
-  // ============================
-  const loadManagerLocationAccess = async (
-    managerId: number,
-    roleName: string,
-    subDeptName: string,
-  ) => {
-    const roleLower = roleName.trim().toLowerCase();
-    const subDeptLower = subDeptName.trim().toLowerCase();
+    const regionMap = new Map<number, string>();
+    const zoneMap = new Map<number, string>();
+    const cityMap = new Map<number, string>();
+    hierarchyData.forEach((country) =>
+      country.regions?.forEach((region: any) => {
+        regionMap.set(region.id, region.region_name);
+        region.zones?.forEach((zone: any) => {
+          zoneMap.set(zone.id, zone.zone_name);
+          zone.cities?.forEach((city: any) =>
+            cityMap.set(city.id, city.city_name),
+          );
+        });
+      }),
+    );
 
-    console.log("loadManagerLocationAccess called:", {
-      roleLower,
-      subDeptLower,
-      managerId,
+    // Fallback: current page ke rows se bhi options jod do (kabhi khali na rahe)
+    (accessControlList as any[]).forEach((row) => {
+      (row.region_ids ?? []).forEach((id: number, i: number) => {
+        if (!regionMap.has(id)) regionMap.set(id, row.region_names?.[i]);
+      });
+      (row.zone_ids ?? []).forEach((id: number, i: number) => {
+        if (!zoneMap.has(id)) zoneMap.set(id, row.zone_names?.[i]);
+      });
+      (row.city_ids ?? []).forEach((id: number, i: number) => {
+        if (!cityMap.has(id)) cityMap.set(id, row.city_names?.[i]);
+      });
     });
 
-    if (
-      subDeptLower !== TELE_SALES_SUBDEPT &&
-      subDeptLower !== PRE_SALES_SUBDEPT
-    ) {
-      console.log("SubDept not eligible, returning");
-      return;
-    }
+    const toOpts = (m: Map<number, string>) =>
+      Array.from(m, ([id, name]) => ({ id, name: name ?? "" }))
+        .filter((o) => o.name)
+        .sort((a, b) => a.name.localeCompare(b.name));
 
-    const managerAccess = accessControlList.find(
-      (item: any) => Number(item.employee_id) === Number(managerId),
+    return {
+      employees: employeeOpts,
+      regions: toOpts(regionMap),
+      zones: toOpts(zoneMap),
+      cities: toOpts(cityMap),
+    };
+  }, [employees, hierarchyData, accessControlList]);
+
+  // ---------- Debounce filters (search me har keypress pe API na jaye) ----------
+  const filtersKey = JSON.stringify(filtersCtrl.filters ?? {});
+  const [debouncedKey, setDebouncedKey] = useState(filtersKey);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedKey((prev) => {
+        if (prev !== filtersKey) setCurrentPage(1); // filter badla -> page 1
+        return filtersKey;
+      });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [filtersKey]);
+
+  // ---------- Fetch list (page / limit / filters) ----------
+  const loadList = useCallback(() => {
+    dispatch(
+      fetchAccessControlListThunk({
+        page: currentPage,
+        limit,
+        filters: buildApiFilters(JSON.parse(debouncedKey)),
+      }),
     );
+  }, [dispatch, currentPage, limit, debouncedKey]);
 
-    console.log(
-      "Manager access FULL object:",
-      JSON.stringify(managerAccess, null, 2),
-    );
+  useEffect(() => {
+    loadList();
+  }, [loadList]);
 
-    if (!managerAccess) {
-      console.warn("Manager access not found in accessControlList");
-      console.log(
-        "Available employee_ids in accessControlList:",
-        accessControlList.map((i: any) => i.employee_id),
-      );
-      return;
-    }
+  const formCtrl = useAssignmentForm({
+    employees,
+    countries,
+    accessControlList,
+  });
 
-    const managerRegionIds: number[] = managerAccess.region_ids || [];
-    const managerZoneIds: number[] = managerAccess.zone_ids || [];
-    const managerCityIds: number[] = managerAccess.city_ids || [];
+  const isSubmitLoading =
+    formCtrl.editId !== null ? updateLoading : createLoading;
 
-    console.log("=== Manager Location Data ===");
-    console.log("Manager regions:", managerRegionIds);
-    console.log("Manager zones:", managerZoneIds);
-    console.log("Manager cities:", managerCityIds);
+  // Create / Update khatam hone par list dobara fetch (loading true -> false)
+  const submitting = createLoading || updateLoading;
+  const prevSubmitting = useRef(false);
+  useEffect(() => {
+    if (prevSubmitting.current && !submitting) loadList();
+    prevSubmitting.current = submitting;
+  }, [submitting, loadList]);
 
-    try {
-      const isTravelAdvisor = roleLower === "travel advisor";
-      console.log("isTravelAdvisor:", isTravelAdvisor);
+  // ---------- Pagination handlers ----------
+  const handlePageChange = (page: number) => setCurrentPage(page);
 
-      // ============================
-      // ✅ FIXED: Travel Advisor - Manager ke SAARE zone_ids se cities fetch karo
-      // ============================
-      if (isTravelAdvisor) {
-        // CASE 1: Manager ke paas city_ids hain (Team Leader-Sales ka case)
-        if (managerCityIds.length > 0) {
-          console.log("=== Travel Advisor: Manager has direct city_ids ===");
-
-          // ✅ FIX: Hardcoded zone 2 hataya — manager ke saare zones loop karo
-          if (managerZoneIds.length > 0) {
-            console.log(
-              "=== Loading cities from manager's ALL zone_ids ===",
-              managerZoneIds,
-            );
-            const allCities: any[] = [];
-
-            for (const zoneId of managerZoneIds) {
-              try {
-                const res: any = await dispatch(
-                  fetchZoneCities(zoneId),
-                ).unwrap();
-                const fetched = Array.isArray(res)
-                  ? res
-                  : Array.isArray(res?.data)
-                    ? res.data
-                    : [];
-                console.log(`Cities from zone ${zoneId}:`, fetched.length);
-                allCities.push(...fetched);
-              } catch (err) {
-                console.error(
-                  "Error fetching cities for zone",
-                  zoneId,
-                  ":",
-                  err,
-                );
-              }
-            }
-
-            // Sirf manager ke city_ids wali cities dikhao
-            const filtered = allCities.filter((c: any) =>
-              managerCityIds.includes(c.id),
-            );
-            console.log(
-              "Filtered cities matching manager city_ids:",
-              filtered.length,
-            );
-
-            setCities(filtered.length > 0 ? filtered : allCities);
-            setZones(
-              managerZoneIds.map((id) => ({ id, zone_name: `Zone ${id}` })),
-            );
-            setForm((prev) => ({ ...prev, city_ids: [] }));
-            return;
-          }
-
-          // Fallback: manager ke zone nahi hain, regions se zones nikalo
-          if (managerRegionIds.length > 0) {
-            console.log(
-              "=== Travel Advisor fallback: loading zones from manager regions ===",
-            );
-            const allZones: any[] = [];
-
-            for (const regionId of managerRegionIds) {
-              const res: any = await dispatch(
-                fetchZonesByRegionId(regionId),
-              ).unwrap();
-              const fetched = Array.isArray(res)
-                ? res
-                : Array.isArray(res?.data)
-                  ? res.data
-                  : [];
-              allZones.push(...fetched);
-            }
-
-            setZones(allZones);
-
-            const zoneIds = allZones.map((z: any) => z.id).filter(Boolean);
-            const allCities: any[] = [];
-
-            for (const zoneId of zoneIds) {
-              try {
-                const res: any = await dispatch(
-                  fetchZoneCities(zoneId),
-                ).unwrap();
-                const fetched = Array.isArray(res)
-                  ? res
-                  : Array.isArray(res?.data)
-                    ? res.data
-                    : [];
-                allCities.push(...fetched);
-              } catch (err) {
-                console.error(
-                  "Error fetching cities for zone",
-                  zoneId,
-                  ":",
-                  err,
-                );
-              }
-            }
-
-            const filtered = allCities.filter((c: any) =>
-              managerCityIds.includes(c.id),
-            );
-            setCities(filtered.length > 0 ? filtered : allCities);
-            setForm((prev) => ({ ...prev, city_ids: [] }));
-            return;
-          }
-        }
-
-        // CASE 2: Manager ke paas zone_ids hain (City Manager ka case)
-        if (managerZoneIds.length > 0) {
-          console.log(
-            "=== Travel Advisor: Loading cities from manager's zone_ids ===",
-            managerZoneIds,
-          );
-          const allCities: any[] = [];
-
-          for (const zoneId of managerZoneIds) {
-            try {
-              const res: any = await dispatch(fetchZoneCities(zoneId)).unwrap();
-              const fetched = Array.isArray(res)
-                ? res
-                : Array.isArray(res?.data)
-                  ? res.data
-                  : [];
-              console.log(`Cities for zone ${zoneId}:`, fetched.length);
-              allCities.push(...fetched);
-            } catch (err) {
-              console.error("Error fetching cities for zone", zoneId, ":", err);
-            }
-          }
-
-          console.log("Total cities loaded:", allCities.length);
-          setCities(allCities);
-          setZones(
-            managerZoneIds.map((id) => ({ id, zone_name: `Zone ${id}` })),
-          );
-          setForm((prev) => ({ ...prev, city_ids: [] }));
-          return;
-        }
-
-        // CASE 3: Manager ke paas sirf region_ids hain (Regional Head ka case)
-        if (managerRegionIds.length > 0) {
-          console.log("=== Travel Advisor: Loading from manager regions ===");
-          const allZones: any[] = [];
-
-          for (const regionId of managerRegionIds) {
-            const res: any = await dispatch(
-              fetchZonesByRegionId(regionId),
-            ).unwrap();
-            const fetched = Array.isArray(res)
-              ? res
-              : Array.isArray(res?.data)
-                ? res.data
-                : [];
-            allZones.push(...fetched);
-          }
-
-          setZones(allZones);
-
-          const zoneIds = allZones.map((z: any) => z.id).filter(Boolean);
-          console.log("Zone IDs from manager regions:", zoneIds);
-
-          const allCities: any[] = [];
-          for (const zoneId of zoneIds) {
-            try {
-              const res: any = await dispatch(fetchZoneCities(zoneId)).unwrap();
-              const fetched = Array.isArray(res)
-                ? res
-                : Array.isArray(res?.data)
-                  ? res.data
-                  : [];
-              allCities.push(...fetched);
-            } catch (err) {
-              console.error("Error fetching cities for zone", zoneId, ":", err);
-            }
-          }
-
-          console.log("Total cities from regions:", allCities.length);
-          setCities(allCities);
-          setForm((prev) => ({ ...prev, city_ids: [] }));
-          return;
-        }
-      }
-
-      // ============================
-      // City Manager - load zones from manager's regions
-      // ============================
-      const isCityManager = roleLower === "city manager";
-      console.log("isCityManager:", isCityManager);
-
-      if (isCityManager) {
-        console.log(
-          "=== City Manager: Loading zones from manager's regions ===",
-        );
-
-        if (managerRegionIds.length > 0) {
-          const allZones: any[] = [];
-
-          for (const regionId of managerRegionIds) {
-            const res: any = await dispatch(
-              fetchZonesByRegionId(regionId),
-            ).unwrap();
-            const fetched = Array.isArray(res)
-              ? res
-              : Array.isArray(res?.data)
-                ? res.data
-                : [];
-            console.log("Zones for region", regionId, ":", fetched.length);
-            allZones.push(...fetched);
-          }
-
-          console.log("Total zones loaded:", allZones.length);
-          setZones(allZones);
-          setCities([]);
-          setForm((prev) => ({ ...prev, zone_ids: [], city_ids: [] }));
-          return;
-        }
-
-        console.log("Manager has no regions!");
-        setZones([]);
-        setCities([]);
-      }
-
-      // ============================
-      // Team Leader / Pre-Sales Team Leader - load cities from manager's zones
-      // ============================
-      const isTeamLead = roleLower === "team leader-sales";
-      const isPreSalesTeamLead = roleLower === "pre-sales team leader";
-      console.log("isTeamLead:", isTeamLead);
-      console.log("isPreSalesTeamLead:", isPreSalesTeamLead);
-
-      if (isTeamLead || isPreSalesTeamLead) {
-        if (managerZoneIds.length > 0) {
-          console.log("=== Loading cities from manager's zones ===");
-          const allCities: any[] = [];
-
-          for (const zoneId of managerZoneIds) {
-            try {
-              const res: any = await dispatch(fetchZoneCities(zoneId)).unwrap();
-              const fetched = Array.isArray(res)
-                ? res
-                : Array.isArray(res?.data)
-                  ? res.data
-                  : [];
-              console.log("Cities for zone", zoneId, ":", fetched.length);
-              allCities.push(...fetched);
-            } catch (err) {
-              console.error("Error fetching cities for zone", zoneId, ":", err);
-            }
-          }
-
-          console.log("Total cities loaded:", allCities.length);
-          setCities(allCities);
-          setZones(
-            managerZoneIds.map((id) => ({ id, zone_name: `Zone ${id}` })),
-          );
-          setForm((prev) => ({ ...prev, zone_ids: [], city_ids: [] }));
-          return;
-        }
-
-        if (managerRegionIds.length > 0 && managerZoneIds.length === 0) {
-          console.log("=== Loading from manager regions (no zones) ===");
-          const allZones: any[] = [];
-
-          for (const regionId of managerRegionIds) {
-            const res: any = await dispatch(
-              fetchZonesByRegionId(regionId),
-            ).unwrap();
-            const fetched = Array.isArray(res)
-              ? res
-              : Array.isArray(res?.data)
-                ? res.data
-                : [];
-            console.log("Zones for region", regionId, ":", fetched.length);
-            allZones.push(...fetched);
-          }
-
-          setZones(allZones);
-
-          if (allZones.length === 0) {
-            console.log("No zones found!");
-            setCities([]);
-            return;
-          }
-
-          const zoneIds = allZones.map((z: any) => z.id).filter(Boolean);
-          const allCities: any[] = [];
-
-          for (const zoneId of zoneIds) {
-            try {
-              const res: any = await dispatch(fetchZoneCities(zoneId)).unwrap();
-              const fetched = Array.isArray(res)
-                ? res
-                : Array.isArray(res?.data)
-                  ? res.data
-                  : [];
-              allCities.push(...fetched);
-            } catch (err) {
-              console.error("Error fetching cities for zone", zoneId, ":", err);
-            }
-          }
-
-          console.log("Total cities from regions:", allCities.length);
-          setCities(allCities);
-          setForm((prev) => ({ ...prev, zone_ids: [], city_ids: [] }));
-          return;
-        }
-      }
-
-      // ============================
-      // Pre-Sales Executive
-      // ============================
-      const isPreSalesExecutive = roleLower === "pre-sales executive";
-      console.log("isPreSalesExecutive:", isPreSalesExecutive);
-
-      if (isPreSalesExecutive && managerId) {
-        const preSalesManagerAccess = accessControlList.find(
-          (item: any) => Number(item.employee_id) === Number(managerId),
-        );
-
-        console.log(
-          "managerAccess (Pre-Sales Team Leader):",
-          preSalesManagerAccess,
-        );
-
-        if (!preSalesManagerAccess) {
-          console.log("No access control found for Pre-Sales Team Leader");
-          setCities([]);
-          return;
-        }
-
-        const psZoneIds: number[] = preSalesManagerAccess.zone_ids || [];
-        const psRegionIds: number[] = preSalesManagerAccess.region_ids || [];
-
-        console.log("Pre-Sales TL zone_ids:", psZoneIds);
-        console.log("Pre-Sales TL region_ids:", psRegionIds);
-
-        if (psZoneIds.length > 0) {
-          console.log(
-            "=== Loading cities from Pre-Sales Team Leader's zones ===",
-          );
-          const allCities: any[] = [];
-
-          for (const zoneId of psZoneIds) {
-            try {
-              const res: any = await dispatch(fetchZoneCities(zoneId)).unwrap();
-              const fetched = Array.isArray(res)
-                ? res
-                : Array.isArray(res?.data)
-                  ? res.data
-                  : [];
-              console.log(`Cities for zone ${zoneId}:`, fetched.length);
-              allCities.push(...fetched);
-            } catch (err) {
-              console.error("Error fetching cities for zone", zoneId, ":", err);
-            }
-          }
-
-          console.log("Total cities loaded:", allCities.length);
-          setCities(allCities);
-          setZones(
-            psZoneIds.map((id: number) => ({ id, zone_name: `Zone ${id}` })),
-          );
-          setForm((prev) => ({ ...prev, city_ids: [] }));
-          return;
-        }
-
-        if (psRegionIds.length > 0) {
-          console.log(
-            "=== Getting zones from Pre-Sales Team Leader's regions ===",
-          );
-          const allZones: any[] = [];
-
-          for (const regionId of psRegionIds) {
-            const res: any = await dispatch(
-              fetchZonesByRegionId(regionId),
-            ).unwrap();
-            const fetched = Array.isArray(res)
-              ? res
-              : Array.isArray(res?.data)
-                ? res.data
-                : [];
-            allZones.push(...fetched);
-          }
-
-          console.log("Zones from regions:", allZones.length);
-          setZones(allZones);
-
-          if (allZones.length === 0) {
-            console.log("No zones found!");
-            setCities([]);
-            return;
-          }
-
-          const zoneIds = allZones.map((z: any) => z.id).filter(Boolean);
-          const allCities: any[] = [];
-
-          for (const zoneId of zoneIds) {
-            try {
-              const res: any = await dispatch(fetchZoneCities(zoneId)).unwrap();
-              const fetched = Array.isArray(res)
-                ? res
-                : Array.isArray(res?.data)
-                  ? res.data
-                  : [];
-              allCities.push(...fetched);
-            } catch (err) {
-              console.error("Error fetching cities for zone", zoneId, ":", err);
-            }
-          }
-
-          console.log("Total cities:", allCities.length);
-          setCities(allCities);
-          setForm((prev) => ({ ...prev, city_ids: [] }));
-          return;
-        }
-
-        console.log("Pre-Sales Team Leader has no zone or region access!");
-        setCities([]);
-      }
-    } catch (e) {
-      console.error("Manager location access error:", e);
-    }
+  const handleLimitChange = (newLimit: number) => {
+    setLimit(newLimit);
+    setCurrentPage(1);
   };
 
-  // ============================
-  // Load dept/role/location
-  // ============================
-  const loadEmployeeDeptRoleLocation = async (
-    departmentId: number,
-    subDepartmentId: number,
-    roleId: number,
-    managerId: number | null,
-    countryId: number | null,
-    hasManager: boolean,
-    prefilledRegionIds?: number[],
-    prefilledZoneIds?: number[],
-    prefilledCityIds?: number[],
-  ) => {
-    let fetchedSubDepts: any[] = [];
-    let fetchedRoles: any[] = [];
-
-    if (departmentId) {
-      const deptRes: any = await dispatch(
-        fetchDepartmentRoles(departmentId),
-      ).unwrap();
-      fetchedSubDepts =
-        deptRes?.sub_department ||
-        deptRes?.subDepartments ||
-        deptRes?.data ||
-        [];
-      setSubDepartments(fetchedSubDepts);
-    }
-
-    if (subDepartmentId) {
-      const roleRes: any = await dispatch(
-        fetchSubDepartmentRoles(subDepartmentId),
-      ).unwrap();
-      fetchedRoles = roleRes?.roles || roleRes?.data || [];
-      setRoles(fetchedRoles);
-    }
-
-    const subDept = fetchedSubDepts.find(
-      (s: any) => Number(s.id) === subDepartmentId,
-    );
-    const subDeptName =
-      subDept?.subDepartment_name ||
-      subDept?.sub_department_name ||
-      subDept?.name ||
-      "";
-
-    const role = fetchedRoles.find((r: any) => Number(r.id) === roleId);
-    const roleName = role?.role_name || role?.name || "";
-
-    console.log("subDeptName:", subDeptName);
-    console.log("roleName:", roleName);
-    console.log("managerId:", managerId);
-    console.log("prefilledRegionIds:", prefilledRegionIds);
-    console.log("prefilledZoneIds:", prefilledZoneIds);
-
-    setCurrentSubDeptName(subDeptName);
-    setCurrentRoleName(roleName);
-
-    if (prefilledRegionIds && prefilledRegionIds.length > 0) {
-      const allZones: any[] = [];
-      for (const regionId of prefilledRegionIds) {
-        const res: any = await dispatch(
-          fetchZonesByRegionId(regionId),
-        ).unwrap();
-        const fetched = Array.isArray(res?.data || res) ? res?.data || res : [];
-        allZones.push(...fetched);
-      }
-      setZones(allZones);
-    }
-
-    if (prefilledZoneIds && prefilledZoneIds.length > 0) {
-      const allCities: any[] = [];
-      for (const zoneId of prefilledZoneIds) {
-        const res: any = await dispatch(fetchZoneCities(zoneId)).unwrap();
-        const fetched = Array.isArray(res?.data || res) ? res?.data || res : [];
-        allCities.push(...fetched);
-      }
-      setCities(allCities);
-    }
-
-    if (
-      managerId &&
-      roleName &&
-      subDeptName &&
-      !prefilledRegionIds?.length &&
-      !prefilledZoneIds?.length
-    ) {
-      console.log("=== Calling loadManagerLocationAccess ===");
-      await loadManagerLocationAccess(managerId, roleName, subDeptName);
-    }
-
-    if (!hasManager && countryId) {
-      await loadRegionsByCountry(countryId);
-    }
+  // ---------- Delete ----------
+  const handleDeleteOpenChange = (open: boolean) => {
+    setOpenDeleteDialog(open);
+    if (!open) setDeleteTargetId(null);
   };
 
-  // ============================
-  // Handlers
-  // ============================
-  const handleEmployeeChange = async (value: string) => {
-    const employeeId = Number(value);
-    const emp = employees.find((e: any) => Number(e.id) === employeeId);
-
-    if (!emp) {
-      setForm(defaultForm);
-      setShowCountryDropdown(false);
-      setSubDepartments([]);
-      setRoles([]);
-      setRegions([]);
-      setZones([]);
-      setCities([]);
-      setCurrentSubDeptName("");
-      setCurrentRoleName("");
-      return;
-    }
-
-    const departmentId = Number(emp.department_id ?? emp.departmentId ?? 0);
-    const subDepartmentId = Number(
-      emp.subDepartment_id ?? emp.sub_department_id ?? emp.subDepartmentId ?? 0,
-    );
-    const roleId = Number(emp.role_id ?? emp.roleId ?? 0);
-    const managerId = Number(emp.manager_id ?? emp.managerId ?? 0) || null;
-    const managerName =
-      emp.manager_name || emp.managerName || emp.reporting_manager || "";
-    const hasManager = !!managerId || !!managerName;
-    const countryId = Number(emp.country_id ?? emp.countryId ?? 0) || null;
-
-    setForm((prev) => ({
-      ...prev,
-      employee_id: employeeId,
-      department_id: departmentId || null,
-      subDepartment_id: subDepartmentId || null,
-      role_id: roleId || null,
-      manager_id: managerId,
-      manager_name: managerName,
-      country_id: countryId,
-      region_ids: [],
-      zone_ids: [],
-      city_ids: [],
-    }));
-
-    setShowCountryDropdown(!hasManager);
-    setZones([]);
-    setCities([]);
-    setRegions([]);
-    setCurrentSubDeptName("");
-    setCurrentRoleName("");
-
-    try {
-      await loadEmployeeDeptRoleLocation(
-        departmentId,
-        subDepartmentId,
-        roleId,
-        managerId,
-        countryId,
-        hasManager,
-      );
-    } catch (error) {
-      console.error("Employee change error:", error);
-      setSubDepartments([]);
-      setRoles([]);
-    }
-  };
-
-  const handleCountryChange = async (value: string) => {
-    const countryId = Number(value);
-    setForm((prev) => ({
-      ...prev,
-      country_id: countryId,
-      region_ids: [],
-      zone_ids: [],
-      city_ids: [],
-    }));
-    setZones([]);
-    setCities([]);
-    await loadRegionsByCountry(countryId);
-  };
-
-  const handleRegionToggle = async (ids: number[]) => {
-    console.log("Selected region IDs:", ids);
-    setForm((prev) => ({
-      ...prev,
-      region_ids: ids,
-      zone_ids: [],
-      city_ids: [],
-    }));
-    setZones([]);
-    setCities([]);
-
-    if (ids.length > 0) {
-      try {
-        const allZones: any[] = [];
-        for (const regionId of ids) {
-          const res: any = await dispatch(
-            fetchZonesByRegionId(regionId),
-          ).unwrap();
-          const fetched = Array.isArray(res?.data || res)
-            ? res?.data || res
-            : [];
-          allZones.push(...fetched);
-        }
-        setZones(allZones);
-      } catch (err) {
-        console.error("Error fetching zones:", err);
-        setZones([]);
-      }
-    }
-  };
-
-  const handleZoneToggle = async (ids: number[]) => {
-    console.log("Selected zone IDs:", ids);
-    setForm((prev) => ({ ...prev, zone_ids: ids, city_ids: [] }));
-    setCities([]);
-
-    if (ids.length > 0) {
-      try {
-        const allCities: any[] = [];
-        for (const zoneId of ids) {
-          const res: any = await dispatch(fetchZoneCities(zoneId)).unwrap();
-          const fetched = Array.isArray(res?.data || res)
-            ? res?.data || res
-            : [];
-          allCities.push(...fetched);
-        }
-        setCities(allCities);
-      } catch (err) {
-        console.error("Error fetching cities:", err);
-        setCities([]);
-      }
-    }
-  };
-
-  const openAddDialog = () => {
-    resetForm();
-    setOpenFormDialog(true);
-  };
-
-  // ============================
-  // Edit Dialog Open
-  // ============================
-  const openEditDialog = async (item: EmployeeAssignmentEntry) => {
-    resetForm();
-    setEditId(item.id);
-    setShowErrors(false);
-
-    const hasManager = !!item.manager_id || !!item.manager_name;
-    setShowCountryDropdown(!hasManager);
-
-    setForm({
-      employee_id: item.employee_id,
-      department_id: item.department_id,
-      subDepartment_id: item.subDepartment_id,
-      role_id: item.role_id,
-      manager_id: item.manager_id,
-      manager_name: item.manager_name,
-      country_id: item.country_id,
-      region_ids: item.region_ids || [],
-      zone_ids: item.zone_ids || [],
-      city_ids: item.city_ids || [],
-    });
-
-    try {
-      if (item.country_id) {
-        await loadRegionsByCountry(item.country_id);
-      }
-
-      await loadEmployeeDeptRoleLocation(
-        item.department_id,
-        item.subDepartment_id,
-        item.role_id,
-        item.manager_id,
-        item.country_id,
-        hasManager,
-        item.region_ids,
-        item.zone_ids,
-        item.city_ids,
-      );
-    } catch (error) {
-      console.error("Edit dialog load error:", error);
-    }
-
-    setOpenFormDialog(true);
-  };
-
-  // ============================
-  // Delete Confirm
-  // ============================
   const openDeleteConfirm = (id: number) => {
     setDeleteTargetId(id);
     setOpenDeleteDialog(true);
@@ -1204,146 +240,28 @@ export default function EmployeeManager() {
     try {
       await dispatch(deleteAccessControlThunk(deleteTargetId)).unwrap();
       toast.success("Assignment deleted successfully");
+
+      // page ka last row delete hua ho to ek page peeche jao
+      // (page change hone se effect khud refetch karega)
+      if (accessControlList.length === 1 && currentPage > 1) {
+        setCurrentPage((p) => p - 1);
+      } else {
+        loadList();
+      }
     } catch (error: any) {
       toast.error(error?.message || "Delete failed");
     } finally {
-      setOpenDeleteDialog(false);
-      setDeleteTargetId(null);
+      handleDeleteOpenChange(false);
     }
   };
-
-  // ============================
-  // Redux list -> UI table mapping
-  // ============================
-  const mappedAssignments: EmployeeAssignmentEntry[] = useMemo(() => {
-    return (accessControlList || []).map((item: any) => {
-      const employee = employees.find(
-        (emp: any) => Number(emp.id) === Number(item.employee_id),
-      );
-
-      return {
-        id: item.id,
-        employee_id: item.employee_id,
-        employeeName:
-          item.employee_name ||
-          item.employeeName ||
-          getEmployeeFullName(employee),
-        alias_name: item.alias_name,
-        department_id: item.department_id,
-        departmentName:
-          item.department_name ||
-          item.departmentName ||
-          getDepartmentName(item.department_id),
-        subDepartment_id: item.subdepartment_id || item.subDepartment_id,
-        subDepartmentName:
-          item.subdepartment_name ||
-          item.subDepartmentName ||
-          item.sub_department_name ||
-          "",
-        role_id: item.role_id,
-        roleName: item.role_name || item.roleName || "",
-        region_ids: item.region_ids || [],
-        regionNames: item.region_names
-          ? Array.isArray(item.region_names)
-            ? item.region_names.join(", ")
-            : item.region_names
-          : Array.isArray(item.regions)
-            ? item.regions
-                .map((r: any) => r.region_name || r.name)
-                .filter(Boolean)
-                .join(", ")
-            : "",
-        zone_ids: item.zone_ids || [],
-        zoneNames: item.zone_names
-          ? Array.isArray(item.zone_names)
-            ? item.zone_names.join(", ")
-            : item.zone_names
-          : Array.isArray(item.zones)
-            ? item.zones
-                .map((z: any) => z.zone_name || z.name)
-                .filter(Boolean)
-                .join(", ")
-            : "",
-        city_ids: item.city_ids || [],
-        cityNames: item.city_names
-          ? Array.isArray(item.city_names)
-            ? item.city_names.join(", ")
-            : item.city_names
-          : Array.isArray(item.cities)
-            ? item.cities
-                .map((c: any) => c.city_name || c.name)
-                .filter(Boolean)
-                .join(", ")
-            : "",
-        manager_id: item.reporting_manager_id ?? item.manager_id ?? null,
-        manager_name: item.manager_name || item.reporting_manager_name || "",
-        country_id: item.country_id ?? null,
-      };
-    });
-  }, [accessControlList, employees, departments]);
-
-  // ============================
-  // Submit (Create + Update)
-  // ============================
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setShowErrors(true);
-
-    if (hasErrors) {
-      toast.error("Please fill all required fields");
-      return;
-    }
-
-    const payload: EmployeeAssignmentForm = {
-      employee_id: form.employee_id,
-      department_id: form.department_id,
-      subDepartment_id: form.subDepartment_id,
-      role_id: form.role_id,
-      manager_id: form.manager_id,
-      manager_name: form.manager_name,
-      country_id: form.country_id,
-      region_ids: locationVisibility.showRegion ? form.region_ids : [],
-      zone_ids: locationVisibility.showZone ? form.zone_ids : [],
-      city_ids: locationVisibility.showCity ? form.city_ids : [],
-    };
-
-    console.log("=== SUBMIT PAYLOAD ===");
-    console.log("currentSubDeptName:", currentSubDeptName);
-    console.log("currentRoleName:", currentRoleName);
-    console.log("locationVisibility:", locationVisibility);
-    console.log("Final payload:", payload);
-
-    try {
-      if (editId !== null) {
-        await dispatch(
-          updateAccessControlThunk({ id: editId, payload }),
-        ).unwrap();
-        await dispatch(fetchAccessControlListThunk()).unwrap();
-        toast.success("Assignment updated successfully");
-      } else {
-        await dispatch(createAccessControlThunk(payload)).unwrap();
-        await dispatch(fetchAccessControlListThunk()).unwrap();
-        toast.success("Assignment saved successfully");
-      }
-
-      resetForm();
-      setOpenFormDialog(false);
-    } catch (error: any) {
-      console.error("Submit error:", error);
-      toast.error(error?.message || "Something went wrong");
-    }
-  };
-
-  const isSubmitLoading = editId !== null ? updateLoading : createLoading;
 
   return (
-    <div className="space-y-6 p-4 md:p-6">
+    <div className="space-y-6">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
-          <h2 className="text-2xl font-bold">Employee Manager</h2>
-          <p className="text-sm text-muted-foreground">
-            Assign employee with department, sub department, role, region, zone
-            and city
+          <h1 className="text-2xl font-bold">Employee Manager</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            {pagination?.total ?? 0} assignments found
           </p>
         </div>
         <div className="flex gap-2">
@@ -1353,413 +271,59 @@ export default function EmployeeManager() {
           >
             View Hierarchy
           </Button>
-          <Button onClick={openAddDialog}>+ Add Employee Assignment</Button>
-        </div>{" "}
+          <Button onClick={formCtrl.openAddDialog}>
+            + Add Employee Assignment
+          </Button>
+        </div>
       </div>
 
-      {/* Table */}
-      <div className="overflow-x-auto rounded-xl border">
-        <table className="w-full min-w-[1300px] border-collapse text-sm">
-          <thead className="bg-muted/50">
-            <tr>
-              {[
-                "Employee",
-                " Alias Name",
-                "Department",
-                "Sub Department",
-                "Role",
-                "Reporting Manager",
-                "Region",
-                "Zone",
-                "City",
-                "Actions",
-              ].map((h) => (
-                <th
-                  key={h}
-                  className="border-b px-4 py-3 text-left font-semibold"
-                >
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {listLoading ? (
-              <tr>
-                <td
-                  colSpan={9}
-                  className="px-4 py-8 text-center text-muted-foreground"
-                >
-                  Loading assignments...
-                </td>
-              </tr>
-            ) : mappedAssignments.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={9}
-                  className="px-4 py-8 text-center text-muted-foreground"
-                >
-                  No employee assignments found
-                </td>
-              </tr>
-            ) : (
-              mappedAssignments.map((item) => (
-                <tr key={item.id} className="hover:bg-muted/30">
-                  <td className="border-b px-4 py-3">{item.employeeName}</td>
-                  <td className="border-b px-4 py-3">{item.alias_name}</td>
-                  <td className="border-b px-4 py-3">{item.departmentName}</td>
-                  <td className="border-b px-4 py-3">
-                    {item.subDepartmentName}
-                  </td>
-                  <td className="border-b px-4 py-3">{item.roleName}</td>
-                  <td className="border-b px-4 py-3">
-                    {item.manager_name || (
-                      <span className="text-xs text-muted-foreground">N/A</span>
-                    )}
-                  </td>
-                  <td className="border-b px-4 py-3">
-                    {item.regionNames || (
-                      <span className="text-xs text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="border-b px-4 py-3">
-                    {item.zoneNames || (
-                      <span className="text-xs text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="border-b px-4 py-3">
-                    {item.cityNames || (
-                      <span className="text-xs text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="border-b px-4 py-3">
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => openEditDialog(item)}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => openDeleteConfirm(item.id)}
-                        disabled={deleteLoading}
-                      >
-                        Delete
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+      <AssignmentFilters
+        filters={filtersCtrl.filters}
+        options={filterOptions}
+        onChange={filtersCtrl.setFilter}
+        onSearchChange={filtersCtrl.setSearch}
+        onClear={filtersCtrl.clearFilters}
+        isFiltered={filtersCtrl.isFiltered}
+        total={pagination?.total ?? 0}
+      />
 
-      {/* Add / Edit Dialog */}
-      <Dialog
-        open={openFormDialog}
-        onOpenChange={(open) => {
-          setOpenFormDialog(open);
-          if (!open) resetForm();
-        }}
-      >
-        <DialogContent className="max-w-4xl">
-          <DialogHeader>
-            <DialogTitle>
-              {editId !== null
-                ? "Edit Employee Assignment"
-                : "Add Employee Assignment"}
-            </DialogTitle>
-          </DialogHeader>
+      <AssignmentTable
+        rows={assignments}
+        loading={listLoading}
+        deleteLoading={deleteLoading}
+        isFiltered={filtersCtrl.isFiltered}
+        onEdit={formCtrl.openEditDialog}
+        onDelete={openDeleteConfirm}
+        footer={
+          !listLoading && pagination ? (
+            <Pagination
+              currentPage={currentPage}
+              totalPages={pagination.totalPages}
+              total={pagination.total}
+              limit={limit}
+              hasPrevPage={pagination.hasPrevPage}
+              hasNextPage={pagination.hasNextPage}
+              onPageChange={handlePageChange}
+              onLimitChange={handleLimitChange}
+            />
+          ) : null
+        }
+      />
 
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {/* Employee */}
-              <F
-                label="Employee Name"
-                required
-                error={showErrors && !!errors.employee_id}
-              >
-                <Select
-                  value={form.employee_id?.toString() || ""}
-                  onValueChange={handleEmployeeChange}
-                  disabled={editId !== null}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select employee" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {employees?.map((emp: any) => (
-                      <SelectItem key={emp.id} value={emp.id.toString()}>
-                        {getEmployeeFullName(emp) || `Employee #${emp.id}`}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </F>
+      <AssignmentFormDialog
+        ctrl={formCtrl}
+        employees={employees}
+        departments={departments}
+        isSubmitLoading={isSubmitLoading}
+      />
 
-              {/* Department (auto) */}
-              <F
-                label="Department"
-                required
-                error={showErrors && !!errors.department_id}
-              >
-                <Select value={form.department_id?.toString() || ""} disabled>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Auto selected" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {departments
-                      ?.filter(
-                        (d: any) =>
-                          d?.is_active === 1 ||
-                          d?.is_active === true ||
-                          d?.is_active === undefined,
-                      )
-                      .map((dept: any) => (
-                        <SelectItem key={dept.id} value={dept.id.toString()}>
-                          {dept.department_name || dept.name}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-              </F>
-
-              {/* Sub Department (auto) */}
-              <F
-                label="Sub Department"
-                required
-                error={showErrors && !!errors.subDepartment_id}
-              >
-                <Select
-                  value={form.subDepartment_id?.toString() || ""}
-                  disabled
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Auto selected" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {subDepartments.map((sub: any) => (
-                      <SelectItem key={sub.id} value={sub.id.toString()}>
-                        {sub.subDepartment_name ||
-                          sub.sub_department_name ||
-                          sub.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </F>
-
-              {/* Role (auto) */}
-              <F label="Role" required error={showErrors && !!errors.role_id}>
-                <Select value={form.role_id?.toString() || ""} disabled>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Auto selected" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {roles.map((role: any) => (
-                      <SelectItem key={role.id} value={role.id.toString()}>
-                        {role.role_name || role.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </F>
-
-              {/* Reporting Manager OR Country */}
-              {!showCountryDropdown ? (
-                <F label="Reporting Manager">
-                  <Select value={form.manager_id?.toString() || ""} disabled>
-                    <SelectTrigger>
-                      <SelectValue
-                        placeholder={
-                          form.manager_name
-                            ? form.manager_name
-                            : form.employee_id
-                              ? "No manager assigned"
-                              : "Auto selected"
-                        }
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {form.manager_id && (
-                        <SelectItem value={form.manager_id.toString()}>
-                          {form.manager_name || `Manager #${form.manager_id}`}
-                        </SelectItem>
-                      )}
-                    </SelectContent>
-                  </Select>
-                </F>
-              ) : (
-                <F label="Country (No Manager — Select to load Regions)">
-                  <Select
-                    value={form.country_id?.toString() || ""}
-                    onValueChange={handleCountryChange}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select country" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(countries.length > 0
-                        ? countries
-                        : availableCountries
-                      ).map((c: any) => (
-                        <SelectItem key={c.id} value={c.id.toString()}>
-                          {c.country_name || c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </F>
-              )}
-
-              {/* Region */}
-              {locationVisibility.showRegion && (
-                <F
-                  label="Region"
-                  required
-                  error={showErrors && !!errors.region_ids}
-                >
-                  <MultiSelect
-                    options={regions.map((r: any) => ({
-                      id: r.id,
-                      name: r.region_name || r.name,
-                    }))}
-                    selected={form.region_ids}
-                    onChange={handleRegionToggle}
-                    placeholder={
-                      regions.length === 0
-                        ? "Select country first"
-                        : "Select regions"
-                    }
-                    disabled={regions.length === 0}
-                    error={showErrors && !!errors.region_ids}
-                    disabledIds={alreadyAssignedIds.regionIds}
-                    fieldName="region"
-                  />
-                </F>
-              )}
-
-              {/* Zone */}
-              {locationVisibility.showZone && (
-                <F
-                  label="Zone"
-                  required
-                  error={showErrors && !!errors.zone_ids}
-                >
-                  <MultiSelect
-                    options={zones.map((z: any) => ({
-                      id: z.id,
-                      name: z.zone_name || z.name,
-                    }))}
-                    selected={form.zone_ids}
-                    onChange={handleZoneToggle}
-                    placeholder={
-                      zones.length === 0
-                        ? "Select region first"
-                        : "Select zones"
-                    }
-                    disabled={zones.length === 0}
-                    error={showErrors && !!errors.zone_ids}
-                    disabledIds={alreadyAssignedIds.zoneIds}
-                    fieldName="zone"
-                  />
-                </F>
-              )}
-
-              {/* City */}
-              {locationVisibility.showCity && (
-                <F
-                  label="City"
-                  required
-                  error={showErrors && !!errors.city_ids}
-                >
-                  <MultiSelect
-                    options={cities.map((c: any) => ({
-                      id: c.id,
-                      name: c.city_name || c.name,
-                    }))}
-                    selected={form.city_ids}
-                    onChange={(ids) =>
-                      setForm((prev) => ({ ...prev, city_ids: ids }))
-                    }
-                    placeholder={
-                      cities.length === 0
-                        ? "Select zone first"
-                        : "Select cities"
-                    }
-                    disabled={cities.length === 0}
-                    error={showErrors && !!errors.city_ids}
-                    disabledIds={alreadyAssignedIds.cityIds}
-                    fieldName="city"
-                  />
-                </F>
-              )}
-            </div>
-
-            <DialogFooter className="pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setOpenFormDialog(false);
-                  resetForm();
-                }}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={isSubmitLoading}>
-                {isSubmitLoading
-                  ? editId !== null
-                    ? "Updating..."
-                    : "Saving..."
-                  : editId !== null
-                    ? "Update Assignment"
-                    : "Save Assignment"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Confirm Dialog */}
-      <Dialog
+      <DeleteAssignmentDialog
         open={openDeleteDialog}
-        onOpenChange={(open) => {
-          setOpenDeleteDialog(open);
-          if (!open) setDeleteTargetId(null);
-        }}
-      >
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Delete Assignment</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Kya aap sure hain? Yeh action undo nahi hoga.
-          </p>
-          <DialogFooter className="pt-2">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setOpenDeleteDialog(false);
-                setDeleteTargetId(null);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDeleteConfirm}
-              disabled={deleteLoading}
-            >
-              {deleteLoading ? "Deleting..." : "Delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onOpenChange={handleDeleteOpenChange}
+        onConfirm={handleDeleteConfirm}
+        loading={deleteLoading}
+      />
+
       <HierarchyDialog
         open={openHierarchyDialog}
         onOpenChange={setOpenHierarchyDialog}

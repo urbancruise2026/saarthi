@@ -41,8 +41,26 @@ export const getAccessControlByEmployeeId = async (employeeId) => {
 // GET ALL access controls
 // with employee, dept, role names
 // ==============================
-export const getAllAccessControls = async () => {
-  // First check if role_id column exists in access_control table
+const toIdArray = (val) => {
+  if (val === undefined || val === null || val === "") return [];
+  const arr = Array.isArray(val) ? val : String(val).split(",");
+  return arr
+    .map((v) => Number(String(v).trim()))
+    .filter((n) => Number.isInteger(n) && n > 0);
+};
+
+const MAX_LIMIT = 200;
+
+export const getAllAccess = async (filters = {}) => {
+  // ---------- Pagination params ----------
+  const page = Math.max(1, parseInt(filters.page, 10) || 1);
+  const limit = Math.min(
+    MAX_LIMIT,
+    Math.max(1, parseInt(filters.limit, 10) || 10),
+  );
+  const offset = (page - 1) * limit;
+
+  // role_id column check (same as before)
   let hasRoleIdColumn = false;
   try {
     await pool.query(`SELECT role_id FROM access_control LIMIT 1`);
@@ -53,84 +71,125 @@ export const getAllAccessControls = async () => {
     );
   }
 
-  let query;
-  if (hasRoleIdColumn) {
-    query = `SELECT 
-       ac.id,
-       ac.employee_id,
-       CONCAT(e.firstName, ' ', e.lastName)        AS employee_name,
-        e.aliasName AS alias_name,
-       ac.department_id,
-       d.department_name,
-       ac.subdepartment_id,
-       sd.subDepartment_name                          AS subdepartment_name,
-       ac.role_id,
-       r.role_name,
-       ac.reporting_manager_id,
-       CONCAT(m.firstName, ' ', m.lastName)         AS manager_name,
-       ac.created_at,
-       ac.updated_at,
-       GROUP_CONCAT(DISTINCT acr.region_id)           AS region_ids,
-       GROUP_CONCAT(DISTINCT rg.region_name)          AS region_names,
-       GROUP_CONCAT(DISTINCT acz.zone_id)             AS zone_ids,
-       GROUP_CONCAT(DISTINCT z.zone_name)             AS zone_names,
-       GROUP_CONCAT(DISTINCT acc.city_id)             AS city_ids,
-       GROUP_CONCAT(DISTINCT ct.city_name)            AS city_names
-     FROM access_control ac
-     LEFT JOIN uc_staff_profile                  e   ON e.id   = ac.employee_id
-     LEFT JOIN departments            d   ON d.id   = ac.department_id
-     LEFT JOIN sub_department        sd  ON sd.id   = ac.subdepartment_id
-     LEFT JOIN roles                  r   ON r.id   = ac.role_id
-     LEFT JOIN uc_staff_profile                  m   ON m.id   = ac.reporting_manager_id
-     LEFT JOIN access_control_regions acr ON acr.access_control_id = ac.id
-     LEFT JOIN regions               rg  ON rg.id   = acr.region_id
-     LEFT JOIN access_control_zones  acz ON acz.access_control_id = ac.id
-     LEFT JOIN zones                 z   ON z.id   = acz.zone_id
-     LEFT JOIN access_control_cities acc ON acc.access_control_id = ac.id
-     LEFT JOIN city                  ct  ON ct.id   = acc.city_id
-     GROUP BY ac.id
-     ORDER BY ac.created_at DESC`;
-  } else {
-    query = `SELECT 
-       ac.id,
-       ac.employee_id,
-       CONCAT(e.firstName, ' ', e.lastName)        AS employee_name,
-       e.aliasName AS alias_name,
-       ac.department_id,
-       d.department_name,
-       ac.subdepartment_id,
-       sd.subDepartment_name                          AS subdepartment_name,
-       e.role_id,
-       r.role_name,
-       ac.reporting_manager_id,
-       CONCAT(m.firstName, ' ', m.lastName)         AS manager_name,
-       ac.created_at,
-       ac.updated_at,
-       GROUP_CONCAT(DISTINCT acr.region_id)           AS region_ids,
-       GROUP_CONCAT(DISTINCT rg.region_name)          AS region_names,
-       GROUP_CONCAT(DISTINCT acz.zone_id)             AS zone_ids,
-       GROUP_CONCAT(DISTINCT z.zone_name)             AS zone_names,
-       GROUP_CONCAT(DISTINCT acc.city_id)             AS city_ids,
-       GROUP_CONCAT(DISTINCT ct.city_name)            AS city_names
-     FROM access_control ac
-     LEFT JOIN uc_staff_profile                  e   ON e.id   = ac.employee_id
-     LEFT JOIN departments            d   ON d.id   = ac.department_id
-     LEFT JOIN sub_department        sd  ON sd.id   = ac.subdepartment_id
-     LEFT JOIN roles                  r   ON r.id   = e.role_id
-     LEFT JOIN uc_staff_profile                  m   ON m.id   = ac.reporting_manager_id
-     LEFT JOIN access_control_regions acr ON acr.access_control_id = ac.id
-     LEFT JOIN regions               rg  ON rg.id   = acr.region_id
-     LEFT JOIN access_control_zones  acz ON acz.access_control_id = ac.id
-     LEFT JOIN zones                 z   ON z.id   = acz.zone_id
-     LEFT JOIN access_control_cities acc ON acc.access_control_id = ac.id
-     LEFT JOIN city                  ct  ON ct.id   = acc.city_id
-     GROUP BY ac.id
-     ORDER BY ac.created_at DESC`;
+  const roleIdCol = hasRoleIdColumn ? "ac.role_id" : "e.role_id";
+
+  // ---------- Filters ----------
+  // EXISTS use kiya hai taaki GROUP_CONCAT me us employee ki saari
+  // regions/zones/cities dikhti rahein (sirf filtered wali nahi).
+  const where = [];
+  const params = [];
+
+  const employeeIds = toIdArray(filters.employee_ids);
+  const departmentIds = toIdArray(filters.department_ids);
+  const subDepartmentIds = toIdArray(filters.subdepartment_ids);
+  const roleIds = toIdArray(filters.role_ids);
+  const regionIds = toIdArray(filters.region_ids);
+  const zoneIds = toIdArray(filters.zone_ids);
+  const cityIds = toIdArray(filters.city_ids);
+  const search = String(filters.search ?? "").trim();
+
+  if (employeeIds.length) {
+    where.push(`ac.employee_id IN (?)`);
+    params.push(employeeIds);
+  }
+  if (departmentIds.length) {
+    where.push(`ac.department_id IN (?)`);
+    params.push(departmentIds);
+  }
+  if (subDepartmentIds.length) {
+    where.push(`ac.subdepartment_id IN (?)`);
+    params.push(subDepartmentIds);
+  }
+  if (roleIds.length) {
+    where.push(`${roleIdCol} IN (?)`);
+    params.push(roleIds);
+  }
+  if (regionIds.length) {
+    where.push(
+      `EXISTS (SELECT 1 FROM access_control_regions x
+               WHERE x.access_control_id = ac.id AND x.region_id IN (?))`,
+    );
+    params.push(regionIds);
+  }
+  if (zoneIds.length) {
+    where.push(
+      `EXISTS (SELECT 1 FROM access_control_zones x
+               WHERE x.access_control_id = ac.id AND x.zone_id IN (?))`,
+    );
+    params.push(zoneIds);
+  }
+  if (cityIds.length) {
+    // multiple city select: koi bhi ek city match ho to row aayegi
+    where.push(
+      `EXISTS (SELECT 1 FROM access_control_cities x
+               WHERE x.access_control_id = ac.id AND x.city_id IN (?))`,
+    );
+    params.push(cityIds);
+  }
+  if (search) {
+    where.push(
+      `(CONCAT(e.firstName, ' ', e.lastName) LIKE ? OR e.aliasName LIKE ?)`,
+    );
+    params.push(`%${search}%`, `%${search}%`);
   }
 
-  const [rows] = await pool.query(query);
+  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
 
-  return rows.map((row) => ({
+  // ---------- Total count (filters ke baad) ----------
+  // Count me sirf wahi join chahiye jo WHERE me use hota hai (employee).
+  const countQuery = `SELECT COUNT(*) AS total
+     FROM access_control ac
+     LEFT JOIN uc_staff_profile e ON e.id = ac.employee_id
+     ${whereSql}`;
+
+  const [countRows] = await pool.query(countQuery, params);
+  const total = Number(countRows[0]?.total || 0);
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+
+  // ---------- Page data ----------
+  // GROUP BY ac.id ke baad LIMIT lagta hai, to per-row (per-assignment)
+  // pagination sahi chalti hai, join ke duplicates se count nahi bigadta.
+  const query = `SELECT 
+       ac.id,
+       ac.employee_id,
+       CONCAT(e.firstName, ' ', e.lastName)  AS employee_name,
+       e.aliasName                           AS alias_name,
+       ac.department_id,
+       d.department_name,
+       ac.subdepartment_id,
+       sd.subDepartment_name                 AS subdepartment_name,
+       ${roleIdCol}                          AS role_id,
+       r.role_name,
+       ac.reporting_manager_id,
+       CONCAT(m.firstName, ' ', m.lastName)  AS manager_name,
+       ac.created_at,
+       ac.updated_at,
+       GROUP_CONCAT(DISTINCT acr.region_id)  AS region_ids,
+       GROUP_CONCAT(DISTINCT rg.region_name) AS region_names,
+       GROUP_CONCAT(DISTINCT acz.zone_id)    AS zone_ids,
+       GROUP_CONCAT(DISTINCT z.zone_name)    AS zone_names,
+       GROUP_CONCAT(DISTINCT acc.city_id)    AS city_ids,
+       GROUP_CONCAT(DISTINCT ct.city_name)   AS city_names
+     FROM access_control ac
+     LEFT JOIN uc_staff_profile       e   ON e.id  = ac.employee_id
+     LEFT JOIN departments            d   ON d.id  = ac.department_id
+     LEFT JOIN sub_department         sd  ON sd.id = ac.subdepartment_id
+     LEFT JOIN roles                  r   ON r.id  = ${roleIdCol}
+     LEFT JOIN uc_staff_profile       m   ON m.id  = ac.reporting_manager_id
+     LEFT JOIN access_control_regions acr ON acr.access_control_id = ac.id
+     LEFT JOIN regions                rg  ON rg.id = acr.region_id
+     LEFT JOIN access_control_zones   acz ON acz.access_control_id = ac.id
+     LEFT JOIN zones                  z   ON z.id  = acz.zone_id
+     LEFT JOIN access_control_cities  acc ON acc.access_control_id = ac.id
+     LEFT JOIN city                   ct  ON ct.id = acc.city_id
+     ${whereSql}
+     GROUP BY ac.id
+     ORDER BY ac.created_at DESC, ac.id DESC
+     LIMIT ? OFFSET ?`;
+
+  const [rows] = await pool.query(query, [...params, limit, offset]);
+
+  const data = rows.map((row) => ({
     ...row,
     region_ids: row.region_ids ? row.region_ids.split(",").map(Number) : [],
     region_names: row.region_names ? row.region_names.split(",") : [],
@@ -139,6 +198,18 @@ export const getAllAccessControls = async () => {
     city_ids: row.city_ids ? row.city_ids.split(",").map(Number) : [],
     city_names: row.city_names ? row.city_names.split(",") : [],
   }));
+
+  return {
+    data,
+    pagination: {
+      total,
+      totalPages,
+      page,
+      limit,
+      hasPrevPage: page > 1,
+      hasNextPage: page < totalPages,
+    },
+  };
 };
 
 // ==============================
@@ -224,6 +295,12 @@ export const updateAccessControl = async (ac_id, payload) => {
       city_ids = [],
     } = payload;
 
+    // Duplicate ids hata do (unique key uq_ac_region jaisi keys ke liye safe)
+    const uniq = (arr) => [...new Set(arr)];
+    const regionIds = uniq(region_ids);
+    const zoneIds = uniq(zone_ids);
+    const cityIds = uniq(city_ids);
+
     // Step 1: Update main row (without location - only employee & department info)
     await connection.query(
       `UPDATE access_control
@@ -253,47 +330,23 @@ export const updateAccessControl = async (ac_id, payload) => {
       [ac_id],
     );
 
-    // Step 3: Re-insert regions
-    if (region_ids.length > 0) {
+    // Step 3: Re-insert (sirf EK baar)
+    if (regionIds.length > 0) {
       await connection.query(
         `INSERT INTO access_control_regions (access_control_id, region_id) VALUES ?`,
-        [region_ids.map((rid) => [ac_id, rid])],
+        [regionIds.map((rid) => [ac_id, rid])],
       );
     }
-
-    // Step 4: Re-insert zones
-    if (zone_ids.length > 0) {
+    if (zoneIds.length > 0) {
       await connection.query(
         `INSERT INTO access_control_zones (access_control_id, zone_id) VALUES ?`,
-        [zone_ids.map((zid) => [ac_id, zid])],
+        [zoneIds.map((zid) => [ac_id, zid])],
       );
     }
-
-    // Step 5: Re-insert cities
-    if (city_ids.length > 0) {
+    if (cityIds.length > 0) {
       await connection.query(
         `INSERT INTO access_control_cities (access_control_id, city_id) VALUES ?`,
-        [city_ids.map((cid) => [ac_id, cid])],
-      );
-    }
-
-    // Step 3: Re-insert
-    if (region_ids.length > 0) {
-      await connection.query(
-        `INSERT INTO access_control_regions (access_control_id, region_id) VALUES ?`,
-        [region_ids.map((rid) => [ac_id, rid])],
-      );
-    }
-    if (zone_ids.length > 0) {
-      await connection.query(
-        `INSERT INTO access_control_zones (access_control_id, zone_id) VALUES ?`,
-        [zone_ids.map((zid) => [ac_id, zid])],
-      );
-    }
-    if (city_ids.length > 0) {
-      await connection.query(
-        `INSERT INTO access_control_cities (access_control_id, city_id) VALUES ?`,
-        [city_ids.map((cid) => [ac_id, cid])],
+        [cityIds.map((cid) => [ac_id, cid])],
       );
     }
 
@@ -306,7 +359,6 @@ export const updateAccessControl = async (ac_id, payload) => {
     connection.release();
   }
 };
-
 // ==============================
 // DELETE ACCESS CONTROL
 // ==============================
