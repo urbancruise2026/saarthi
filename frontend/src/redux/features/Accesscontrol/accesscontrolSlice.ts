@@ -28,6 +28,7 @@ interface AccessControlState {
   hierarchy: IHierarchyCountry[];
   hierarchyLoading: boolean;
   pagination: IPagination | null;
+  listRequestId: string | null;
 }
 
 const initialState: AccessControlState = {
@@ -42,6 +43,7 @@ const initialState: AccessControlState = {
   hierarchy: [],
   hierarchyLoading: false,
   pagination: null,
+  listRequestId: null,
 };
 
 // ==============================
@@ -209,18 +211,23 @@ const accessControlSlice = createSlice({
       })
 
       // ── GET ALL ────────────────────────────────────
-      .addCase(fetchAccessControlListThunk.pending, (state) => {
+      .addCase(fetchAccessControlListThunk.pending, (state, action) => {
+        state.listRequestId = action.meta.requestId;
         state.loading = true;
         state.error = null;
       })
       .addCase(fetchAccessControlListThunk.fulfilled, (state, action) => {
+        if (state.listRequestId !== action.meta.requestId) return; // purana response ignore
         state.loading = false;
         state.accessControlList = action.payload.data;
         state.pagination = action.payload.pagination;
       })
       .addCase(fetchAccessControlListThunk.rejected, (state, action) => {
+        if (state.listRequestId !== action.meta.requestId) return;
         state.loading = false;
         state.error = action.payload || "Failed to fetch list";
+        state.accessControlList = []; // purana data mat dikhao
+        state.pagination = null;
       })
 
       // ── GET BY EMPLOYEE ────────────────────────────

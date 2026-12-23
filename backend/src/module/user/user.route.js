@@ -26,6 +26,7 @@ const router = Router();
 // ---------- Public routes (no token) ----------
 router.route("/login").post(loginUser);
 router.route("/changepasswordbyusername").post(changePasswordbyUserName);
+// router.get("/export-all-details", exportAllEmployeeDetails);
 
 // ---------- Protected routes ----------
 router.use(verifyJWT); // iske neeche sab protected

@@ -34,6 +34,7 @@ import {
   isPasswordCorrect,
 } from "./user.service.js";
 import { clientInfo, logLoginEvent } from "./staff.repository.js";
+import { pool } from "../../config/mySqlDB.js";
 
 const registerUser = asyncHandler(async (req, res) => {
   const {
@@ -390,7 +391,7 @@ const getAllEmployee = asyncHandler(async (req, res) => {
     education: emp.education ? JSON.parse(emp.education) : [],
     experience: emp.experience ? JSON.parse(emp.experience) : [],
   }));
-
+  console.log("parsedEmployees", parsedEmployees);
   res
     .status(200)
     .json(
@@ -708,7 +709,243 @@ const toggleEmployeeActive = asyncHandler(async (req, res) => {
     );
 });
 
+// export const exportAllEmployeeDetails = asyncHandler(async (req, res) => {
+//   const query = `
+//     SELECT
+//       s.id,
+//       s.uuid,
+//       s.employee_id,
+//       s.emp_code,
+//       s.temp_id,
+//       s.first_name,
+//       s.middle_name,
+//       s.last_name,
+//       s.alias_name,
+//       s.short_name,
+//       s.date_of_birth,
+//       s.gender,
+//       s.marital_status,
+//       s.blood_group,
+//       s.role_id,
+//       s.department_id,
+//       s.sub_department_id,
+//       s.manager_id,
+//       s.ho_id,
+//       s.is_active,
+//       s.onboarding_status,
+//       s.created_at,
+//       s.updated_at,
 
+//       COALESCE((
+//         SELECT JSON_ARRAYAGG(JSON_OBJECT(
+//           'address_type', a.address_type,
+//           'address', a.address,
+//           'city', a.city,
+//           'state', a.state,
+//           'pincode', a.pincode
+//         ))
+//         FROM uc_staff_addresses a
+//         WHERE a.staff_id = s.id
+//       ), JSON_ARRAY()) AS addresses,
+
+//       COALESCE((
+//         SELECT JSON_ARRAYAGG(JSON_OBJECT(
+//           'bank_name', b.bank_name,
+//           'account_holder_name', b.account_holder_name,
+//           'account_number', b.account_number,
+//           'ifsc_code', b.ifsc_code,
+//           'branch', b.branch,
+//           'account_type', b.account_type,
+//           'upi_id', b.upi_id
+//         ))
+//         FROM uc_staff_bank_accounts b
+//         WHERE b.staff_id = s.id
+//       ), JSON_ARRAY()) AS bank_accounts,
+
+//       COALESCE((
+//         SELECT JSON_ARRAYAGG(JSON_OBJECT(
+//           'ctc', c.ctc,
+//           'basic_salary', c.basic_salary
+//         ))
+//         FROM uc_staff_compensation c
+//         WHERE c.staff_id = s.id
+//       ), JSON_ARRAY()) AS compensation,
+
+//       COALESCE((
+//         SELECT JSON_ARRAYAGG(JSON_OBJECT(
+//           'personal_email', c.personal_email,
+//           'mobile', c.mobile,
+//           'alternate_number', c.alternate_number,
+//           'office_email', c.office_email,
+//           'office_number', c.office_number,
+//           'local_contact_name', c.local_contact_name,
+//           'local_contact_relation', c.local_contact_relation
+//         ))
+//         FROM uc_staff_contacts c
+//         WHERE c.staff_id = s.id
+//       ), JSON_ARRAY()) AS contacts,
+
+//       COALESCE((
+//         SELECT JSON_ARRAYAGG(JSON_OBJECT(
+//           'hr_policy_accepted', d.hr_policy_accepted,
+//           'commitment_declaration_accepted', d.commitment_declaration_accepted,
+//           'information_declaration_accepted', d.information_declaration_accepted,
+//           'form_link', d.form_link
+//         ))
+//         FROM uc_staff_declarations d
+//         WHERE d.staff_id = s.id
+//       ), JSON_ARRAY()) AS declarations,
+
+//       COALESCE((
+//         SELECT JSON_ARRAYAGG(JSON_OBJECT(
+//           'doc_type', d.doc_type,
+//           'file_url', d.file_url
+//         ))
+//         FROM uc_staff_documents d
+//         WHERE d.staff_id = s.id
+//       ), JSON_ARRAY()) AS documents,
+
+//       COALESCE((
+//         SELECT JSON_ARRAYAGG(JSON_OBJECT(
+//           'qualification_type', e.qualification_type,
+//           'qualification', e.qualification,
+//           'school_name', e.school_name,
+//           'institute', e.institute,
+//           'university', e.university,
+//           'board', e.board,
+//           'location', e.location,
+//           'city', e.city,
+//           'year_of_passing', e.year_of_passing,
+//           'cgpa', e.cgpa,
+//           'pursuing', e.pursuing,
+//           'pursuing_course', e.pursuing_course,
+//           'current_year', e.current_year,
+//           'current_status', e.current_status,
+//           'education_left', e.education_left,
+//           'vocational_course', e.vocational_course
+//         ))
+//         FROM uc_staff_education e
+//         WHERE e.staff_id = s.id
+//       ), JSON_ARRAY()) AS education,
+
+//       COALESCE((
+//         SELECT JSON_ARRAYAGG(JSON_OBJECT(
+//           'branch_id', e.branch_id,
+//           'company_name', e.company_name,
+//           'work_location', e.work_location,
+//           'zone_name', e.zone_name,
+//           'grade', e.grade,
+//           'designation', e.designation,
+//           'employment_type', e.employment_type,
+//           'employee_type', e.employee_type,
+//           'employee_status', e.employee_status,
+//           'joining_date', e.joining_date,
+//           'confirmation_date', e.confirmation_date,
+//           'probation_tenure', e.probation_tenure,
+//           'notice_period', e.notice_period,
+//           'hr_manager', e.hr_manager,
+//           'work_shift', e.work_shift,
+//           'shift_timing', e.shift_timing,
+//           'weekly_off', e.weekly_off
+//         ))
+//         FROM uc_staff_employment e
+//         WHERE e.staff_id = s.id
+//       ), JSON_ARRAY()) AS employment,
+
+//       COALESCE((
+//         SELECT JSON_ARRAYAGG(JSON_OBJECT(
+//           'previous_company', e.previous_company,
+//           'job_title', e.job_title,
+//           'duration', e.duration,
+//           'joining_date', e.joining_date,
+//           'relieving_date', e.relieving_date,
+//           'last_salary', e.last_salary,
+//           'reason_for_leaving', e.reason_for_leaving,
+//           'reference_name', e.reference_name,
+//           'reference_role', e.reference_role,
+//           'reference_contact', e.reference_contact,
+//           'offer_letter_url', e.offer_letter_url,
+//           'experience_letter_url', e.experience_letter_url,
+//           'salary_slip_url', e.salary_slip_url,
+//           'bank_statement_url', e.bank_statement_url
+//         ))
+//         FROM uc_staff_experience e
+//         WHERE e.staff_id = s.id
+//       ), JSON_ARRAY()) AS experience,
+
+//       COALESCE((
+//         SELECT JSON_ARRAYAGG(JSON_OBJECT(
+//           'member_type', f.member_type,
+//           'name', f.name,
+//           'relation', f.relation,
+//           'contact', f.contact,
+//           'occupation', f.occupation
+//         ))
+//         FROM uc_staff_family_members f
+//         WHERE f.staff_id = s.id
+//       ), JSON_ARRAY()) AS family_members,
+
+//       COALESCE((
+//         SELECT JSON_ARRAYAGG(JSON_OBJECT(
+//           'pf_number', st.pf_number,
+//           'esic_number', st.esic_number,
+//           'uan_number', st.uan_number
+//         ))
+//         FROM uc_staff_statutory st
+//         WHERE st.staff_id = s.id
+//       ), JSON_ARRAY()) AS statutory
+
+//     FROM uc_staff s
+//     ORDER BY s.id DESC
+//   `;
+
+//   const [employees] = await pool.query(query);
+
+//   const jsonFields = [
+//     "addresses",
+//     "bank_accounts",
+//     "compensation",
+//     "contacts",
+//     "declarations",
+//     "documents",
+//     "education",
+//     "employment",
+//     "experience",
+//     "family_members",
+//     "statutory",
+//   ];
+
+//   const formattedEmployees = employees.map((employee) => {
+//     const formattedEmployee = { ...employee };
+
+//     for (const field of jsonFields) {
+//       const value = formattedEmployee[field];
+
+//       if (typeof value === "string") {
+//         try {
+//           formattedEmployee[field] = JSON.parse(value);
+//         } catch {
+//           formattedEmployee[field] = [];
+//         }
+//       } else if (value == null) {
+//         formattedEmployee[field] = [];
+//       }
+//     }
+
+//     return formattedEmployee;
+//   });
+
+//   return res.status(200).json(
+//     new ApiResponse(
+//       200,
+//       {
+//         totalEmployees: formattedEmployees.length,
+//         employees: formattedEmployees,
+//       },
+//       "Complete employee details fetched successfully",
+//     ),
+//   );
+// });
 
 export {
   registerUser,
@@ -729,5 +966,5 @@ export {
   getAllEmployeesWithShiftController,
   getActiveEmployeesGroupedController,
   getActiveEmployeeCountByOfficeController,
-  toggleEmployeeActive
+  toggleEmployeeActive,
 };

@@ -69,7 +69,7 @@ const getAttendanceController = asyncHandler(async (req, res) => {
    */
   applyRoleBasedFilters(filters, req, {
     firstDay,
-    lastDay,
+    lastDay, 
     clearAttendanceDate: true,
   });
 

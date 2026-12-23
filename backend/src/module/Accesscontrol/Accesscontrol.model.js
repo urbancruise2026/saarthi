@@ -164,12 +164,12 @@ export const getAllAccess = async (filters = {}) => {
        CONCAT(m.firstName, ' ', m.lastName)  AS manager_name,
        ac.created_at,
        ac.updated_at,
-       GROUP_CONCAT(DISTINCT acr.region_id)  AS region_ids,
-       GROUP_CONCAT(DISTINCT rg.region_name) AS region_names,
-       GROUP_CONCAT(DISTINCT acz.zone_id)    AS zone_ids,
-       GROUP_CONCAT(DISTINCT z.zone_name)    AS zone_names,
-       GROUP_CONCAT(DISTINCT acc.city_id)    AS city_ids,
-       GROUP_CONCAT(DISTINCT ct.city_name)   AS city_names
+       GROUP_CONCAT(DISTINCT acr.region_id   ORDER BY acr.region_id) AS region_ids,
+GROUP_CONCAT(DISTINCT rg.region_name  ORDER BY rg.id)         AS region_names,
+GROUP_CONCAT(DISTINCT acz.zone_id     ORDER BY acz.zone_id)   AS zone_ids,
+GROUP_CONCAT(DISTINCT z.zone_name     ORDER BY z.id)          AS zone_names,
+GROUP_CONCAT(DISTINCT acc.city_id     ORDER BY acc.city_id)   AS city_ids,
+GROUP_CONCAT(DISTINCT ct.city_name    ORDER BY ct.id)         AS city_names
      FROM access_control ac
      LEFT JOIN uc_staff_profile       e   ON e.id  = ac.employee_id
      LEFT JOIN departments            d   ON d.id  = ac.department_id

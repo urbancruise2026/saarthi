@@ -17,9 +17,13 @@ import {
   deleteAccessControlThunk,
   fetchAccessControlListThunk,
 } from "@/redux/features/Accesscontrol/accesscontrolSlice";
-import { getHierarchy } from "@/redux/features/Accesscontrol/accesscontrolApi";
-import type { IHierarchyCountry } from "@/redux/features/Accesscontrol/accesscontrolApi";
+import { getAllAccessControls } from "@/redux/features/Accesscontrol/accesscontrolApi";
+import type { IAccessControl } from "@/redux/features/Accesscontrol/accesscontrolApi";
+import { getAllRegions } from "@/redux/features/Region/regionApi";
+import { getAllZones } from "@/redux/features/Zone/zoneApi";
+import { getAllCities } from "@/redux/features/ZoneCity/zoneCityApi";
 
+import { unwrapList } from "@/components/accesspinnaak/locationApi";
 import { mapAssignments } from "@/components/accesspinnaak/mapAssignments";
 import { useAssignmentFilters } from "@/components/accesspinnaak/useAssignmentFilters";
 import { useAssignmentForm } from "@/components/accesspinnaak/useAssignmentForm";
@@ -43,6 +47,33 @@ const buildApiFilters = (f: any = {}) => ({
   zone_ids: f.zone_ids,
   city_ids: f.city_ids,
 });
+
+type Option = { id: number; name: string };
+
+// har id ke liye API call karke saare results jodta hai
+const loadAll = async (ids: number[], api: (id: number) => any) => {
+  const results = await Promise.all(
+    ids.map(async (id) => {
+      try {
+        return unwrapList(await api(id));
+      } catch (e) {
+        console.error("Filter options load error:", id, e);
+        return [];
+      }
+    }),
+  );
+  return results.flat();
+};
+
+const toOptions = (list: any[], nameKey: string): Option[] =>
+  Array.from(
+    new Map<number, string>(
+      list.map((x) => [Number(x.id), x[nameKey] || x.name || ""]),
+    ),
+    ([id, name]) => ({ id, name }),
+  )
+    .filter((o) => o.id && o.name)
+    .sort((a, b) => a.name.localeCompare(b.name));
 
 export default function EmployeeManager() {
   const dispatch = useAppDispatch();
@@ -78,31 +109,36 @@ export default function EmployeeManager() {
     dispatch(fetchCountries());
   }, [dispatch]);
 
-  // Region / zone / city dropdown options ke liye hierarchy.
-  // Slice wali hierarchy HierarchyDialog ke saath share hoti hai, isliye
-  // yahan alag local state me laate hain (har country ke liye + bina country ke).
-  const [hierarchyData, setHierarchyData] = useState<IHierarchyCountry[]>([]);
+  // ---------- Region / zone / city dropdown options ----------
+  const [locationOptions, setLocationOptions] = useState<{
+    regions: Option[];
+    zones: Option[];
+    cities: Option[];
+  }>({ regions: [], zones: [], cities: [] });
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      try {
-        // countries kabhi array, kabhi { data: [...] } ho sakta hai
-        const countryList: any[] = Array.isArray(countries)
-          ? countries
-          : Array.isArray((countries as any)?.data)
-            ? (countries as any).data
-            : [];
-        const ids = countryList.map((c) => Number(c?.id)).filter((n) => n > 0);
-        const results = await Promise.all([
-          getHierarchy().catch(() => [] as IHierarchyCountry[]),
-          ...ids.map((id) =>
-            getHierarchy(id).catch(() => [] as IHierarchyCountry[]),
-          ),
-        ]);
-        if (!cancelled)
-          setHierarchyData(results.flat().filter((c) => c && c.id));
-      } catch (e) {
-        console.error("Hierarchy options load failed", e);
+      const countryIds = unwrapList(countries).map((c) => Number(c.id));
+      const regions = await loadAll(
+        countryIds.length ? countryIds : [1], // 1 = India
+        getAllRegions,
+      );
+      const zones = await loadAll(
+        regions.map((r) => Number(r.id)),
+        getAllZones,
+      );
+      const cities = await loadAll(
+        zones.map((z) => Number(z.id)),
+        getAllCities,
+      );
+
+      if (!cancelled) {
+        setLocationOptions({
+          regions: toOptions(regions, "region_name"),
+          zones: toOptions(zones, "zone_name"),
+          cities: toOptions(cities, "city_name"),
+        });
       }
     })();
     return () => {
@@ -119,7 +155,6 @@ export default function EmployeeManager() {
   // Data filter backend karega, isliye `filtersCtrl.filtered` use nahi hoga.
   const filtersCtrl = useAssignmentFilters();
 
-  // Dropdown options poori lists se (sirf current page se nahi)
   const filterOptions = useMemo(() => {
     const employeeOpts = (employees as any[])
       .map((e) => ({
@@ -129,60 +164,22 @@ export default function EmployeeManager() {
       .filter((o) => o.id && o.name)
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    const regionMap = new Map<number, string>();
-    const zoneMap = new Map<number, string>();
-    const cityMap = new Map<number, string>();
-    hierarchyData.forEach((country) =>
-      country.regions?.forEach((region: any) => {
-        regionMap.set(region.id, region.region_name);
-        region.zones?.forEach((zone: any) => {
-          zoneMap.set(zone.id, zone.zone_name);
-          zone.cities?.forEach((city: any) =>
-            cityMap.set(city.id, city.city_name),
-          );
-        });
-      }),
-    );
-
-    // Fallback: current page ke rows se bhi options jod do (kabhi khali na rahe)
-    (accessControlList as any[]).forEach((row) => {
-      (row.region_ids ?? []).forEach((id: number, i: number) => {
-        if (!regionMap.has(id)) regionMap.set(id, row.region_names?.[i]);
-      });
-      (row.zone_ids ?? []).forEach((id: number, i: number) => {
-        if (!zoneMap.has(id)) zoneMap.set(id, row.zone_names?.[i]);
-      });
-      (row.city_ids ?? []).forEach((id: number, i: number) => {
-        if (!cityMap.has(id)) cityMap.set(id, row.city_names?.[i]);
-      });
-    });
-
-    const toOpts = (m: Map<number, string>) =>
-      Array.from(m, ([id, name]) => ({ id, name: name ?? "" }))
-        .filter((o) => o.name)
-        .sort((a, b) => a.name.localeCompare(b.name));
-
-    return {
-      employees: employeeOpts,
-      regions: toOpts(regionMap),
-      zones: toOpts(zoneMap),
-      cities: toOpts(cityMap),
-    };
-  }, [employees, hierarchyData, accessControlList]);
+    return { employees: employeeOpts, ...locationOptions };
+  }, [employees, locationOptions]);
 
   // ---------- Debounce filters (search me har keypress pe API na jaye) ----------
   const filtersKey = JSON.stringify(filtersCtrl.filters ?? {});
   const [debouncedKey, setDebouncedKey] = useState(filtersKey);
 
   useEffect(() => {
+    if (filtersKey === debouncedKey) return;
+
     const t = setTimeout(() => {
-      setDebouncedKey((prev) => {
-        if (prev !== filtersKey) setCurrentPage(1); // filter badla -> page 1
-        return filtersKey;
-      });
+      setDebouncedKey(filtersKey);
+      setCurrentPage(1);
     }, 400);
     return () => clearTimeout(t);
-  }, [filtersKey]);
+  }, [filtersKey, debouncedKey]);
 
   // ---------- Fetch list (page / limit / filters) ----------
   const loadList = useCallback(() => {
@@ -199,10 +196,35 @@ export default function EmployeeManager() {
     loadList();
   }, [loadList]);
 
+  // Form ke logic ke liye saari assignments (sirf current page nahi)
+  const [allAccess, setAllAccess] = useState<IAccessControl[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const first = await getAllAccessControls({ page: 1, limit: 200 });
+        let rows = first.data;
+        const totalPages = first.pagination?.totalPages ?? 1;
+
+        for (let page = 2; page <= totalPages; page++) {
+          const next = await getAllAccessControls({ page, limit: 200 });
+          rows = rows.concat(next.data);
+        }
+        if (!cancelled) setAllAccess(rows);
+      } catch (e) {
+        console.error("Form ka access data load nahi hua", e);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [accessControlList]); // create/update/delete ke baad bhi refresh
+
   const formCtrl = useAssignmentForm({
     employees,
     countries,
-    accessControlList,
+    accessControlList: allAccess,
   });
 
   const isSubmitLoading =
