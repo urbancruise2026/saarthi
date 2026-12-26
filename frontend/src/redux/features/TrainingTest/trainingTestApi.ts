@@ -84,6 +84,26 @@ export interface TestAttemptResult {
   }[];
 }
 
+export interface TestAnswerItem {
+  question_id: number | null;
+  question: string;
+  answer: string;
+  is_correct: number;
+  correct_answer?: string | null;
+}
+
+export interface TestAttemptResult {
+  attempt_id: number;
+  employee_id: number;
+  employee_name?: string;
+  status: "in_progress" | "submitted" | "auto_submitted";
+  started_at: string;
+  submitted_at: string | null;
+  score: number;
+  total: number; // naya
+  answers: TestAnswerItem[]; // purana inline type hata kar ye
+}
+
 const unwrap = <T>(res: any, fallback: string): T => {
   if (!res.data.success) throw new Error(res.data.message || fallback);
   return res.data.data as T;
@@ -131,6 +151,13 @@ export const fetchTestStatusApi = async (
     "Failed to fetch test status",
   );
 
+export const fetchMyTestAnswersApi = async (
+  params: TestParams,
+): Promise<TestAnswerItem[]> =>
+  unwrap(
+    await axiosInstance.get(`${BASE_URL}/my`, { params }),
+    "Failed to fetch answers",
+  );
 export const startTestApi = async (params: TestParams): Promise<TestState> =>
   unwrap(
     await axiosInstance.post(`${BASE_URL}/start`, params),

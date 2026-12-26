@@ -40,7 +40,6 @@ import BatchIdEmployee from "@/components/training/BatchIdEmployee";
 
 // NEW: Training Test
 import AddTestQuestionsModal from "@/components/training/TestModal/AddTestQuestionsModal";
-import TestTrackTable from "@/components/training/TestModal/TestTrackTable";
 
 // Renders children on document.body so parent overflow/transform/z-index
 // can never clip or hide the modal.
@@ -229,20 +228,12 @@ export default function TrainingManager() {
           onTrack={() =>
             setView((prev) => (prev === "track" ? "main" : "track"))
           }
-          showTestTrack={canViewTrackTable}
-          onTestTrack={() =>
-            setView((prev) => (prev === "testtrack" ? "main" : "testtrack"))
-          }
         />
       </div>
 
       {/* MAIN CONTENT */}
       <div className="flex min-h-0 flex-1 flex-col">
-        {view === "testtrack" ? (
-          <div className="min-h-0 flex-1 overflow-auto">
-            <TestTrackTable />
-          </div>
-        ) : view === "track" ? (
+        {view === "track" ? (
           <div className="min-h-0 flex-1 overflow-auto">
             <TrainingTrackTable />
           </div>

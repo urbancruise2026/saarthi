@@ -237,14 +237,21 @@ export const getMyTestAnswers = async ({
   subDepartment,
   moduleKey,
 }) => {
+  // in_progress attempt me sahi answers nahi bhejte (leak na ho)
   const [rows] = await pool.query(
     `SELECT r.id, r.question_id, q.question_text AS question,
-            COALESCE(o.option_text, '') AS answer, r.created_at
+            COALESCE(o.option_text, '') AS answer,
+            COALESCE(o.is_correct, 0) AS is_correct,
+            (SELECT co.option_text FROM training_test_options co
+              WHERE co.question_id = r.question_id AND co.is_correct = 1
+              LIMIT 1) AS correct_answer,
+            r.created_at
      FROM training_test_attempts a
      JOIN training_test_responses r ON r.attempt_id = a.id
      JOIN training_test_questions q ON q.id = r.question_id
      LEFT JOIN training_test_options o ON o.id = r.option_id
-     WHERE a.employee_id = ? AND a.department = ? AND a.sub_department = ? AND a.module_key = ?
+     WHERE a.employee_id = ? AND a.department = ? AND a.sub_department = ?
+       AND a.module_key = ? AND a.status <> 'in_progress'
      ORDER BY r.id`,
     [employeeId, department, subDepartment, moduleKey],
   );
@@ -267,7 +274,12 @@ export const getAllTestResults = async ({
 
   const [answers] = await pool.query(
     `SELECT r.attempt_id, r.question_id, q.question_text AS question,
-            COALESCE(o.option_text, '') AS answer, COALESCE(o.is_correct, 0) AS is_correct
+            COALESCE(o.option_text, '') AS answer,
+            COALESCE(o.is_correct, 0) AS is_correct,
+            (SELECT co.option_text
+               FROM training_test_options co
+              WHERE co.question_id = r.question_id AND co.is_correct = 1
+              LIMIT 1) AS correct_answer
      FROM training_test_responses r
      JOIN training_test_questions q ON q.id = r.question_id
      LEFT JOIN training_test_options o ON o.id = r.option_id
@@ -281,12 +293,14 @@ export const getAllTestResults = async ({
     if (!grouped.has(x.attempt_id)) grouped.set(x.attempt_id, []);
     grouped.get(x.attempt_id).push(x);
   }
+
   return attempts.map((a) => {
     const own = grouped.get(a.attempt_id) ?? [];
     return {
       ...a,
       answers: own,
-      score: own.filter((x) => x.is_correct).length,
+      score: own.filter((x) => Number(x.is_correct) === 1).length,
+      total: own.length,
     };
   });
 };

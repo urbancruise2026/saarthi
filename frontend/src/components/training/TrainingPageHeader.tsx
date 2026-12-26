@@ -28,7 +28,6 @@ type Props = {
   onAddTest?: () => void;
   showAddTest?: boolean;
   onTestTrack?: () => void;
-  showTestTrack?: boolean;
 };
 
 const btnBase =
@@ -52,7 +51,6 @@ export default function TrainingPageHeader({
   onAddTest,
   showAddTest = false,
   onTestTrack,
-  showTestTrack = false,
 }: Props) {
   return (
     <div className="flex flex-col justify-between gap-2 rounded-xl bg-gradient-to-r from-sky-50 via-blue-50 to-sky-100 p-4 lg:flex-row lg:items-center">
@@ -199,7 +197,7 @@ export default function TrainingPageHeader({
           </button>
         )}
 
-        {/* TRAINING TEST (results) */}
+        {/* TRAINING TEST (results)
         {showTestTrack && (
           <button
             type="button"
@@ -208,7 +206,7 @@ export default function TrainingPageHeader({
           >
             <span>Training Test</span>
           </button>
-        )}
+        )} */}
       </div>
     </div>
   );

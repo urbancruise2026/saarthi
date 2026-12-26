@@ -7,6 +7,7 @@ import {
   fetchTestStatusApi,
   startTestApi,
   submitTestApi,
+  fetchMyTestAnswersApi,
   type AdminQuestionsData,
   type McqInput,
   type SubmitTestPayload,
@@ -14,6 +15,7 @@ import {
   type TestParams,
   type TestState,
   type TestStatusInfo,
+  type TestAnswerItem,
 } from "./trainingTestApi";
 
 export type { TestModuleKey } from "./trainingTestApi";
@@ -23,6 +25,12 @@ interface TrainingTestState {
   // key: `${subDepartment}:${moduleKey}`  (table ka button/tick isse chalta hai)
   statusByModule: Record<string, TestStatusInfo>;
 
+  // employee ke apne answers (sahi/galat ke saath), same key se
+  myAnswersByModule: Record<string, TestAnswerItem[]>;
+
+  // admin/HR ke liye: module-wise saare employees ke results, same key se
+  allResultsByModule: Record<string, TestAttemptResult[]>;
+
   results: TestAttemptResult[];
   fetchingResults: boolean;
   resultsError: string | null;
@@ -30,6 +38,8 @@ interface TrainingTestState {
 
 const initialState: TrainingTestState = {
   statusByModule: {},
+  myAnswersByModule: {},
+  allResultsByModule: {},
   results: [],
   fetchingResults: false,
   resultsError: null,
@@ -76,6 +86,18 @@ export const submitTest = createAsyncThunk<
     return await submitTestApi(payload);
   } catch (err) {
     return rejectWithValue(getErrorMessage(err, "Submit fail ho gaya."));
+  }
+});
+
+export const getMyTestAnswers = createAsyncThunk<
+  TestAnswerItem[],
+  TestParams,
+  ThunkCfg
+>("trainingTest/myAnswers", async (params, { rejectWithValue }) => {
+  try {
+    return await fetchMyTestAnswersApi(params);
+  } catch (err) {
+    return rejectWithValue(getErrorMessage(err, "Failed to fetch answers"));
   }
 });
 
@@ -161,7 +183,24 @@ const trainingTestSlice = createSlice({
       .addCase(submitTest.fulfilled, (state, action) => {
         const { subDepartment, moduleKey } = action.meta.arg;
         const s = state.statusByModule[testStatusKey(subDepartment, moduleKey)];
-        if (s && action.payload.done) s.status = "submitted";
+        if (s && action.payload.done) {
+          s.status = "submitted";
+          // test abhi khatam hua: score bhi status me daal do
+          const { correctCount, wrongCount, total } = action.payload;
+          if (
+            correctCount !== undefined &&
+            wrongCount !== undefined &&
+            total !== undefined
+          ) {
+            s.result = { correctCount, wrongCount, total };
+          }
+        }
+      })
+
+      .addCase(getMyTestAnswers.fulfilled, (state, action) => {
+        const { subDepartment, moduleKey } = action.meta.arg;
+        state.myAnswersByModule[testStatusKey(subDepartment, moduleKey)] =
+          action.payload ?? [];
       })
 
       .addCase(getAllTestResults.pending, (state) => {
@@ -169,8 +208,11 @@ const trainingTestSlice = createSlice({
         state.resultsError = null;
       })
       .addCase(getAllTestResults.fulfilled, (state, action) => {
+        const { subDepartment, moduleKey } = action.meta.arg;
         state.fetchingResults = false;
         state.results = action.payload ?? [];
+        state.allResultsByModule[testStatusKey(subDepartment, moduleKey)] =
+          action.payload ?? [];
       })
       .addCase(getAllTestResults.rejected, (state, action) => {
         state.fetchingResults = false;
