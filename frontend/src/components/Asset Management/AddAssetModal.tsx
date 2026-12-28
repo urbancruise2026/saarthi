@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Package, MapPin, ShoppingCart, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { Package, ShoppingCart, Upload } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -11,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import BranchFilter from "@/components/FilterComponent/BranchFilter";
 import {
   Select,
   SelectContent,
@@ -19,7 +21,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import type { AssetStatus, AssetFormData, AddAssetModalProps } from "@/types";
+import type { AssetStatus, AssetFormData, AddAssetModalProps } from "./types";
+import { WAREHOUSES } from "./types";
 
 // ============================
 // Constants
@@ -36,28 +39,17 @@ const CATEGORIES = [
   "Other",
 ];
 
-const DEPARTMENTS = [
-  "SALES",
-  "HR-HIRING",
-  "A/C & MIS",
-  "TELE-COMM.",
-  "GRAPHICS",
-  "IT",
-  "ACCOUNTS",
-  "OTHER",
-];
-
 const defaultForm: AssetFormData = {
   name: "",
   category: "",
   serial: "",
   status: "available",
-  assignedTo: "",
+  branchId: "",
+  warehouse: "",
   purchaseDate: "",
   value: "",
   seller: "",
   invoiceNo: "",
-  department: "",
   warrantyTill: "",
   remarks: "",
 };
@@ -65,12 +57,21 @@ const defaultForm: AssetFormData = {
 const REQUIRED_FIELDS: (keyof AssetFormData)[] = [
   "name",
   "category",
+  "branchId",
   "purchaseDate",
   "value",
 ];
 
+const FIELD_LABELS: Record<string, string> = {
+  name: "Asset Name",
+  category: "Category",
+  branchId: "Branch",
+  purchaseDate: "Purchase Date",
+  value: "Price",
+};
+
 // ============================
-// F — Field Wrapper (same as StepEmployment)
+// F — Field Wrapper
 // ============================
 const F = ({
   label,
@@ -95,20 +96,18 @@ const F = ({
 );
 
 // ============================
-// SectionHeading (same as StepEmployment)
+// SectionHeading
 // ============================
 const SectionHeading = ({
   icon: Icon,
   title,
-  color = "text-gray-700",
 }: {
   icon: React.ElementType;
   title: string;
-  color?: string;
 }) => (
   <div className="flex items-center gap-2 mb-4 pb-2 border-b border-gray-200">
-    <Icon className={`w-5 h-5 ${color}`} />
-    <h3 className={`text-lg font-semibold ${color}`}>{title}</h3>
+    <Icon className="w-5 h-5 text-red-600" />
+    <h3 className="text-lg font-semibold text-red-600">{title}</h3>
   </div>
 );
 
@@ -119,12 +118,12 @@ export default function AddAssetModal({
   open,
   onClose,
   onSubmit,
-  employees,
+  saving = false,
 }: AddAssetModalProps) {
   const [form, setForm] = useState<AssetFormData>(defaultForm);
   const [showErrors, setShowErrors] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
-  // Compute errors (same pattern as StepEmployment)
   const errors: Record<string, boolean> = {};
   REQUIRED_FIELDS.forEach((field) => {
     const value = form[field];
@@ -132,11 +131,11 @@ export default function AddAssetModal({
       errors[field] = true;
     }
   });
-  if (form.status === "assigned" && !form.assignedTo) {
-    errors.assignedTo = true;
-  }
+
+  const warehouses = WAREHOUSES[form.branchId] ?? [];
 
   const hasErrors = Object.keys(errors).length > 0;
+  const missing = Object.keys(errors).map((f) => FIELD_LABELS[f] ?? f);
 
   const set = <K extends keyof AssetFormData>(
     key: K,
@@ -145,23 +144,42 @@ export default function AddAssetModal({
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleSubmit = () => {
-    setShowErrors(true);
-    if (hasErrors) return;
-    onSubmit(form);
-    setForm(defaultForm);
-    setShowErrors(false);
-    onClose();
-  };
-
   const handleClose = () => {
     setForm(defaultForm);
     setShowErrors(false);
+    setSubmitError("");
     onClose();
   };
 
+  const handleSubmit = async () => {
+    setShowErrors(true);
+    if (hasErrors) {
+      toast.error(`Ye fields bharo: ${missing.join(", ")}`);
+      return;
+    }
+    setSubmitError("");
+    const loadingId = toast.loading("Asset save ho raha hai...");
+
+    try {
+      await onSubmit(form);
+      handleClose(); // sirf success par form band hoga
+    } catch (err) {
+      const message =
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : "Asset save nahi hua.";
+      console.error("Add asset failed:", err);
+      setSubmitError(message);
+      toast.error(message);
+    } finally {
+      toast.dismiss(loadingId);
+    }
+  };
+
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !saving && handleClose()}>
       <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
         <DialogHeader className="pb-2 border-b">
           <DialogTitle className="text-lg font-bold flex items-center gap-2">
@@ -173,11 +191,7 @@ export default function AddAssetModal({
         <div className="py-4 space-y-6">
           {/* ── Section 1: Asset Details ── */}
           <div className="bg-white rounded-lg p-4 border border-gray-200">
-            <SectionHeading
-              icon={Package}
-              title="Asset Details"
-              color="text-red-600"
-            />
+            <SectionHeading icon={Package} title="Asset Details" />
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <F
                 label="Asset Name / Description"
@@ -200,7 +214,7 @@ export default function AddAssetModal({
                   value={form.category}
                   onValueChange={(v) => set("category", v)}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full">
                     <SelectValue placeholder="Select category" />
                   </SelectTrigger>
                   <SelectContent>
@@ -221,20 +235,65 @@ export default function AddAssetModal({
                 />
               </F>
 
+              <F
+                label="Branch / Office"
+                required
+                error={showErrors && errors.branchId}
+              >
+                <div className="w-full [&>*]:!w-full [&_button]:!w-full">
+                  <BranchFilter
+                    value={form.branchId || "all"}
+                    // branch badli to purana warehouse invalid
+                    onChange={(v: string) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        branchId: v === "all" ? "" : v,
+                        warehouse: "",
+                      }))
+                    }
+                    className="!h-9 !w-full"
+                  />
+                </div>
+              </F>
+
+              <F label="Warehouse / Store">
+                <Select
+                  key={form.branchId}
+                  value={form.warehouse}
+                  onValueChange={(v) => set("warehouse", v)}
+                  disabled={!warehouses.length}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue
+                      placeholder={
+                        !form.branchId
+                          ? "Pehle branch select karo"
+                          : warehouses.length
+                            ? "Select warehouse"
+                            : "Is branch ka warehouse nahi hai"
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {warehouses.map((w) => (
+                      <SelectItem key={w} value={w}>
+                        {w}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </F>
+
               <F label="Status" required>
                 <Select
                   value={form.status}
-                  onValueChange={(v) => {
-                    set("status", v as AssetStatus);
-                    if (v !== "assigned") set("assignedTo", "");
-                  }}
+                  onValueChange={(v) => set("status", v as AssetStatus)}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="available">Available</SelectItem>
-                    <SelectItem value="assigned">Assigned</SelectItem>
                     <SelectItem value="maintenance">Maintenance</SelectItem>
                   </SelectContent>
                 </Select>
@@ -250,70 +309,9 @@ export default function AddAssetModal({
             </div>
           </div>
 
-          {/* ── Section 2: Location ── */}
+          {/* ── Section 2: Purchase Details ── */}
           <div className="bg-white rounded-lg p-4 border border-gray-200">
-            <SectionHeading
-              icon={MapPin}
-              title="Location"
-              color="text-red-600"
-            />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <F label="Department">
-                <Select
-                  value={form.department}
-                  onValueChange={(v) => set("department", v)}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select department" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DEPARTMENTS.map((d) => (
-                      <SelectItem key={d} value={d}>
-                        {d}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </F>
-
-              <F
-                label="Assigned To (Name)"
-                required={form.status === "assigned"}
-                error={showErrors && !!errors.assignedTo}
-              >
-                <Select
-                  value={form.assignedTo}
-                  onValueChange={(v) => set("assignedTo", v)}
-                  disabled={form.status !== "assigned"}
-                >
-                  <SelectTrigger>
-                    <SelectValue
-                      placeholder={
-                        form.status !== "assigned"
-                          ? "Not assigned"
-                          : "Select employee"
-                      }
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {employees.map((e) => (
-                      <SelectItem key={e.id} value={e.id}>
-                        {e.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </F>
-            </div>
-          </div>
-
-          {/* ── Section 3: Purchase Details ── */}
-          <div className="bg-white rounded-lg p-4 border border-gray-200">
-            <SectionHeading
-              icon={ShoppingCart}
-              title="Purchase Details"
-              color="text-red-600"
-            />
+            <SectionHeading icon={ShoppingCart} title="Purchase Details" />
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <F
                 label="Purchase Date"
@@ -342,6 +340,7 @@ export default function AddAssetModal({
               >
                 <Input
                   type="number"
+                  min="0"
                   placeholder="e.g. 45000"
                   value={form.value}
                   onChange={(e) => set("value", e.target.value)}
@@ -366,27 +365,38 @@ export default function AddAssetModal({
             </div>
           </div>
 
-          {/* ── Errors Summary (same as StepEmployment) ── */}
           {showErrors && hasErrors && (
             <div className="bg-red-50 border border-red-200 rounded-md p-4">
               <h4 className="text-sm font-medium text-red-800 mb-2">
                 Please fill in all required fields:
               </h4>
               <ul className="list-disc list-inside text-xs text-red-600">
-                {Object.keys(errors).map((field) => (
-                  <li key={field}>{field.replace(/_/g, " ")} is required</li>
+                {missing.map((label) => (
+                  <li key={label}>{label} is required</li>
                 ))}
               </ul>
             </div>
+          )}
+
+          {submitError && (
+            <p role="alert" className="text-sm text-red-600">
+              {submitError}
+            </p>
           )}
         </div>
 
         {/* Footer */}
         <div className="flex justify-end gap-3 pt-4 border-t">
-          <Button variant="outline" onClick={handleClose}>
+          <Button variant="outline" onClick={handleClose} disabled={saving}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit}>Save Asset</Button>
+          <Button
+            onClick={handleSubmit}
+            disabled={saving}
+            className="bg-red-700 text-white hover:bg-red-800"
+          >
+            {saving ? "Saving..." : "Save Asset"}
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

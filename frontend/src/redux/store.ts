@@ -30,6 +30,7 @@ import activeEmployeesReducer from "@/redux/features/activeEmployees/activeEmplo
 import trainingBatchReducer from "@/redux/features/TrainingBatch/TrainingBatchSlice";
 import trainingTestReducer from "@/redux/features/TrainingTest/trainingTestSlice"; // 🆕
 import trainingVideoProgress from "@/redux/features/TrainingVideoProgress/trainingVideoProgressSlice";
+import assetReducer from "@/redux/features/Asset Management/AssetManagementSlice";
 export const store = configureStore({
   reducer: {
     branch: branchReducer,
@@ -53,6 +54,7 @@ export const store = configureStore({
     holiday: holidayReducer,
     dutyRoster: dutyrosterReducer,
     leave: leaveReducer,
+    asset: assetReducer,
     compOffs: compOffsReducer,
     trainingModule: trainingModuleReducer,
     trainingReview: trainingReviewReducer, // 🆕

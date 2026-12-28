@@ -76,6 +76,7 @@ export default function Modal({
   title,
   submitText,
   error,
+  submitting = false,
   onClose,
   onSubmit,
   children,
@@ -83,12 +84,13 @@ export default function Modal({
   title: string;
   submitText: string;
   error?: string;
+  submitting?: boolean;
   onClose: () => void;
   onSubmit: (data: Record<string, string>) => void;
   children: React.ReactNode;
 }) {
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
       <DialogContent
         aria-describedby={undefined}
         className="max-h-[90vh] max-w-xl overflow-y-auto rounded-xl bg-white"
@@ -118,15 +120,17 @@ export default function Modal({
               type="button"
               variant="outline"
               onClick={onClose}
+              disabled={submitting}
               className="rounded-xl border-2 border-red-200 text-red-700 hover:bg-red-50 hover:text-red-700"
             >
               Cancel
             </Button>
             <Button
               type="submit"
+              disabled={submitting}
               className="rounded-xl bg-red-600 text-white hover:bg-red-700"
             >
-              {submitText}
+              {submitting ? "Saving..." : submitText}
             </Button>
           </DialogFooter>
         </form>

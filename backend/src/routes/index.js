@@ -33,6 +33,7 @@ import batchRouter from "../module/TrainingBatch/trainingBatch.route.js";
 import trainingVideoProgressRouter from "../module/TrainingVideoProgress/trainingVideoProgress.route.js";
 
 import trainingTestRoutes from "../module/TrainingTest/trainingTest.route.js";
+import assetsRoutes from "../module/Asset Management/AssetManagement.route.js";
 
 const registerRoutes = (app) => {
   app.use("/api/v1/link", linkRouter);
@@ -68,6 +69,7 @@ const registerRoutes = (app) => {
   app.use("/api/v1/batch", batchRouter);
   app.use("/api/v1/training-modules", trainingVideoProgressRouter);
   app.use("/api/v1/training-test", trainingTestRoutes);
+  app.use("/api/v1/assets", assetsRoutes);
 };
 
 export default registerRoutes;
