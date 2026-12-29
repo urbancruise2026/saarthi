@@ -299,7 +299,7 @@ export const assignAsset = async ({ id, employeeId, assignedDate, remarks }) =>
     }
 
     await connection.execute(
-      "UPDATE assets SET status = 'assigned' WHERE id = ?",
+      "UPDATE assets SET status = 'assigned', warehouse = NULL WHERE id = ?",
       [id],
     );
 

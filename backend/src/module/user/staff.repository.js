@@ -95,13 +95,31 @@ const ONE_TO_ONE = {
 
 // Columns that are typed in the new schema; '' cannot be stored there, so it becomes NULL.
 const NULL_IF_BLANK = new Set([
-  "date_of_birth", "joining_date", "confirmation_date", "branch_id",
-  "role_id", "department_id", "sub_department_id", "manager_id", "ho_id", "is_active",
+  "date_of_birth",
+  "joining_date",
+  "confirmation_date",
+  "branch_id",
+  "role_id",
+  "department_id",
+  "sub_department_id",
+  "manager_id",
+  "ho_id",
+  "is_active",
 ]);
 
 const ADDRESS_FIELDS = {
-  current: { currentAddress: "address", currentCity: "city", currentState: "state", currentPincode: "pincode" },
-  permanent: { permanentAddress: "address", permanentCity: "city", permanentState: "state", permanentPincode: "pincode" },
+  current: {
+    currentAddress: "address",
+    currentCity: "city",
+    currentState: "state",
+    currentPincode: "pincode",
+  },
+  permanent: {
+    permanentAddress: "address",
+    permanentCity: "city",
+    permanentState: "state",
+    permanentPincode: "pincode",
+  },
 };
 
 const FAMILY_TYPES = ["father", "mother", "spouse", "sibling"];
@@ -122,33 +140,61 @@ const DOCUMENT_FIELDS = {
 };
 
 const EDUCATION_KEYS = {
-  qualificationTypes: "qualification_type", qualification: "qualification", schoolName: "school_name",
-  institute: "institute", university: "university", board: "board", location: "location", city: "city",
-  yearOfPassing: "year_of_passing", cgpa: "cgpa", pursuing: "pursuing", pursuingCourse: "pursuing_course",
-  currentYear: "current_year", currentStatus: "current_status", educationLeft: "education_left",
+  qualificationTypes: "qualification_type",
+  qualification: "qualification",
+  schoolName: "school_name",
+  institute: "institute",
+  university: "university",
+  board: "board",
+  location: "location",
+  city: "city",
+  yearOfPassing: "year_of_passing",
+  cgpa: "cgpa",
+  pursuing: "pursuing",
+  pursuingCourse: "pursuing_course",
+  currentYear: "current_year",
+  currentStatus: "current_status",
+  educationLeft: "education_left",
   vocationalCourse: "vocational_course",
 };
 
 const EXPERIENCE_KEYS = {
-  previousCompany: "previous_company", jobTitle: "job_title", duration: "duration",
-  joiningDate: "joining_date", relievingDate: "relieving_date", lastSalary: "last_salary",
-  reasonforLeaving: "reason_for_leaving", referenceName: "reference_name", referenceRoll: "reference_role",
-  referenceContact: "reference_contact", offerLetterUploaded: "offer_letter_url",
-  experienceLetterUploaded: "experience_letter_url", salarySlipUploaded: "salary_slip_url",
+  previousCompany: "previous_company",
+  jobTitle: "job_title",
+  duration: "duration",
+  joiningDate: "joining_date",
+  relievingDate: "relieving_date",
+  lastSalary: "last_salary",
+  reasonforLeaving: "reason_for_leaving",
+  referenceName: "reference_name",
+  referenceRoll: "reference_role",
+  referenceContact: "reference_contact",
+  offerLetterUploaded: "offer_letter_url",
+  experienceLetterUploaded: "experience_letter_url",
+  salarySlipUploaded: "salary_slip_url",
   bankStatementUploaded: "bank_statement_url",
 };
 
 // Present in old payloads but not stored (system fields, derived, or never real columns).
 const IGNORED_FIELDS = new Set([
-  "id", "uuid", "created_at", "updated_at", "refreshToken",
-  "offerLetterUploaded", "experienceLetterUploaded", "salarySlipUploaded", "bankStatementUploaded",
+  "id",
+  "uuid",
+  "created_at",
+  "updated_at",
+  "refreshToken",
+  "offerLetterUploaded",
+  "experienceLetterUploaded",
+  "salarySlipUploaded",
+  "bankStatementUploaded",
   "formLinkActive",
 ]);
 
 const KNOWN_FIELDS = new Set([
   ...Object.values(ONE_TO_ONE).flatMap((m) => Object.keys(m)),
   ...Object.values(ADDRESS_FIELDS).flatMap((m) => Object.keys(m)),
-  ...FAMILY_TYPES.flatMap((t) => ["Name", "Relation", "Contact", "Occupation"].map((f) => t + f)),
+  ...FAMILY_TYPES.flatMap((t) =>
+    ["Name", "Relation", "Contact", "Occupation"].map((f) => t + f),
+  ),
   ...Object.keys(DOCUMENT_FIELDS),
   "education",
   "experience",
@@ -160,7 +206,8 @@ const badRequest = (message) => {
   return err;
 };
 
-const has = (data, key) => Object.prototype.hasOwnProperty.call(data, key) && data[key] !== undefined;
+const has = (data, key) =>
+  Object.prototype.hasOwnProperty.call(data, key) && data[key] !== undefined;
 
 const toDbValue = (column, value) => {
   if (value === "" && NULL_IF_BLANK.has(column)) return null;
@@ -172,7 +219,10 @@ const toDbValue = (column, value) => {
 // ─── Low-level writers (all take an open connection) ──────────────────────────
 
 const rowExists = async (conn, table, where, params) => {
-  const [rows] = await conn.query(`SELECT 1 FROM \`${table}\` WHERE ${where} LIMIT 1`, params);
+  const [rows] = await conn.query(
+    `SELECT 1 FROM \`${table}\` WHERE ${where} LIMIT 1`,
+    params,
+  );
   return rows.length > 0;
 };
 
@@ -195,8 +245,12 @@ const upsertRow = async (conn, table, keyCols, cols) => {
   if (Object.values(cols).every((v) => v === null)) return;
   const all = { ...keyCols, ...cols };
   await conn.query(
-    `INSERT INTO \`${table}\` (${Object.keys(all).map((n) => `\`${n}\``).join(", ")})
-     VALUES (${Object.keys(all).map(() => "?").join(", ")})`,
+    `INSERT INTO \`${table}\` (${Object.keys(all)
+      .map((n) => `\`${n}\``)
+      .join(", ")})
+     VALUES (${Object.keys(all)
+       .map(() => "?")
+       .join(", ")})`,
     Object.values(all),
   );
 };
@@ -225,12 +279,19 @@ const replaceList = async (conn, staffId, table, keyMap, value, field) => {
     const unknown = Object.keys(item).filter((k) => !(k in keyMap));
     if (unknown.length) {
       // Refuse rather than silently dropping data the schema has no column for.
-      throw badRequest(`${field}[${i}] has unsupported field(s): ${unknown.join(", ")}`);
+      throw badRequest(
+        `${field}[${i}] has unsupported field(s): ${unknown.join(", ")}`,
+      );
     }
     const row = { staff_id: staffId, sort_order: i + 1 };
     for (const [k, col] of Object.entries(keyMap)) {
       const v = item[k];
-      row[col] = v === undefined || v === null ? null : typeof v === "object" ? JSON.stringify(v) : String(v);
+      row[col] =
+        v === undefined || v === null
+          ? null
+          : typeof v === "object"
+            ? JSON.stringify(v)
+            : String(v);
     }
     return row;
   });
@@ -238,20 +299,32 @@ const replaceList = async (conn, staffId, table, keyMap, value, field) => {
   await conn.query(`DELETE FROM \`${table}\` WHERE staff_id = ?`, [staffId]);
   for (const row of rows) {
     await conn.query(
-      `INSERT INTO \`${table}\` (${Object.keys(row).map((n) => `\`${n}\``).join(", ")})
-       VALUES (${Object.keys(row).map(() => "?").join(", ")})`,
+      `INSERT INTO \`${table}\` (${Object.keys(row)
+        .map((n) => `\`${n}\``)
+        .join(", ")})
+       VALUES (${Object.keys(row)
+         .map(() => "?")
+         .join(", ")})`,
       Object.values(row),
     );
   }
 };
 
 // Applies a payload that uses the old `users` field names to the normalized tables.
-const applyStaffFields = async (conn, staffId, data, { isNew = false } = {}) => {
+const applyStaffFields = async (
+  conn,
+  staffId,
+  data,
+  { isNew = false } = {},
+) => {
   const unknown = Object.keys(data).filter(
-    (k) => data[k] !== undefined && !KNOWN_FIELDS.has(k) && !IGNORED_FIELDS.has(k),
+    (k) =>
+      data[k] !== undefined && !KNOWN_FIELDS.has(k) && !IGNORED_FIELDS.has(k),
   );
   if (unknown.length) {
-    console.warn(`[staff] ignoring unknown field(s) for staff ${staffId}: ${unknown.join(", ")}`);
+    console.warn(
+      `[staff] ignoring unknown field(s) for staff ${staffId}: ${unknown.join(", ")}`,
+    );
   }
 
   // 1:1 tables
@@ -266,7 +339,8 @@ const applyStaffFields = async (conn, staffId, data, { isNew = false } = {}) => 
       // (which used to lock the person out).
       const pw = cols.password_hash;
       const [currentRows] = await conn.query(
-        "SELECT password_hash FROM auth_credentials WHERE staff_id = ?", [staffId],
+        "SELECT password_hash FROM auth_credentials WHERE staff_id = ?",
+        [staffId],
       );
       if (currentRows.length && pw === currentRows[0].password_hash) {
         delete cols.password_hash;
@@ -277,7 +351,9 @@ const applyStaffFields = async (conn, staffId, data, { isNew = false } = {}) => 
     if (table === "uc_staff") {
       if (!Object.keys(cols).length) continue;
       await conn.query(
-        `UPDATE uc_staff SET ${Object.keys(cols).map((c) => `\`${c}\` = ?`).join(", ")} WHERE id = ?`,
+        `UPDATE uc_staff SET ${Object.keys(cols)
+          .map((c) => `\`${c}\` = ?`)
+          .join(", ")} WHERE id = ?`,
         [...Object.values(cols), staffId],
       );
     } else {
@@ -288,8 +364,14 @@ const applyStaffFields = async (conn, staffId, data, { isNew = false } = {}) => 
   // Addresses
   for (const [type, map] of Object.entries(ADDRESS_FIELDS)) {
     const cols = {};
-    for (const [field, col] of Object.entries(map)) if (has(data, field)) cols[col] = data[field];
-    await upsertRow(conn, "uc_staff_addresses", { staff_id: staffId, address_type: type }, cols);
+    for (const [field, col] of Object.entries(map))
+      if (has(data, field)) cols[col] = data[field];
+    await upsertRow(
+      conn,
+      "uc_staff_addresses",
+      { staff_id: staffId, address_type: type },
+      cols,
+    );
   }
 
   // Family members
@@ -299,39 +381,77 @@ const applyStaffFields = async (conn, staffId, data, { isNew = false } = {}) => 
       if (has(data, type + f)) cols[f.toLowerCase()] = data[type + f];
     }
     if (!Object.keys(cols).length) continue;
-    const exists = await rowExists(conn, "uc_staff_family_members",
-      "staff_id = ? AND member_type = ?", [staffId, type]);
+    const exists = await rowExists(
+      conn,
+      "uc_staff_family_members",
+      "staff_id = ? AND member_type = ?",
+      [staffId, type],
+    );
     if (!exists && !("relation" in cols) && FAMILY_DEFAULT_RELATION[type]) {
       cols.relation = FAMILY_DEFAULT_RELATION[type];
     }
-    if (!exists && Object.entries(cols).every(([k, v]) =>
-      v === null || (k === "relation" && v === FAMILY_DEFAULT_RELATION[type]))) {
+    if (
+      !exists &&
+      Object.entries(cols).every(
+        ([k, v]) =>
+          v === null ||
+          (k === "relation" && v === FAMILY_DEFAULT_RELATION[type]),
+      )
+    ) {
       continue; // nothing beyond the default relation: same as the old empty columns
     }
-    await upsertRow(conn, "uc_staff_family_members", { staff_id: staffId, member_type: type }, cols);
+    await upsertRow(
+      conn,
+      "uc_staff_family_members",
+      { staff_id: staffId, member_type: type },
+      cols,
+    );
   }
 
   // Documents: one row per document type; null removes it
   for (const [field, docType] of Object.entries(DOCUMENT_FIELDS)) {
     if (!has(data, field)) continue;
     if (data[field] === null) {
-      await conn.query("DELETE FROM uc_staff_documents WHERE staff_id = ? AND doc_type = ?", [staffId, docType]);
+      await conn.query(
+        "DELETE FROM uc_staff_documents WHERE staff_id = ? AND doc_type = ?",
+        [staffId, docType],
+      );
     } else {
-      await upsertRow(conn, "uc_staff_documents", { staff_id: staffId, doc_type: docType },
-        { file_url: String(data[field]) });
+      await upsertRow(
+        conn,
+        "uc_staff_documents",
+        { staff_id: staffId, doc_type: docType },
+        { file_url: String(data[field]) },
+      );
     }
   }
 
   // Education / experience lists
   if (has(data, "education")) {
-    await replaceList(conn, staffId, "uc_staff_education", EDUCATION_KEYS, data.education, "education");
+    await replaceList(
+      conn,
+      staffId,
+      "uc_staff_education",
+      EDUCATION_KEYS,
+      data.education,
+      "education",
+    );
   }
   if (has(data, "experience")) {
-    await replaceList(conn, staffId, "uc_staff_experience", EXPERIENCE_KEYS, data.experience, "experience");
+    await replaceList(
+      conn,
+      staffId,
+      "uc_staff_experience",
+      EXPERIENCE_KEYS,
+      data.experience,
+      "experience",
+    );
   }
 
   if (!isNew) {
-    await conn.query("UPDATE uc_staff SET updated_at = NOW() WHERE id = ?", [staffId]);
+    await conn.query("UPDATE uc_staff SET updated_at = NOW() WHERE id = ?", [
+      staffId,
+    ]);
   }
 };
 
@@ -365,48 +485,67 @@ export const createStaff = async (uuid, data) =>
 // Returns { affectedRows } like the old UPDATE users statement did.
 export const updateStaff = async (staffId, data) =>
   withTransaction(async (conn) => {
-    const [rows] = await conn.query("SELECT id FROM uc_staff WHERE id = ? FOR UPDATE", [staffId]);
+    const [rows] = await conn.query(
+      "SELECT id FROM uc_staff WHERE id = ? FOR UPDATE",
+      [staffId],
+    );
     if (!rows.length) return { affectedRows: 0, changedRows: 0 };
     await applyStaffFields(conn, Number(staffId), data);
     return { affectedRows: 1, changedRows: 1 };
   });
 
-export const setPasswordHash = async ({ staffId, username }, passwordHash) => {
-  if (staffId != null) {
-    const [r] = await pool.query(
-      `INSERT INTO auth_credentials (staff_id, password_hash, password_changed_at)
-       VALUES (?, ?, UTC_TIMESTAMP())
-       ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), password_changed_at = UTC_TIMESTAMP()`,
-      [staffId, passwordHash],
-    );
-    return { affectedRows: r.affectedRows ? 1 : 0 };
-  }
-  const [r] = await pool.query(
-    "UPDATE auth_credentials SET password_hash = ?, password_changed_at = UTC_TIMESTAMP() WHERE username = ?",
-    [passwordHash, username],
+export const setPasswordHash = async ({ staffId }, passwordHash) => {
+  const [updated] = await pool.query(
+    `UPDATE auth_credentials
+     SET password_hash = ?, password_changed_at = UTC_TIMESTAMP()
+     WHERE staff_id = ?`,
+    [passwordHash, staffId],
   );
-  return { affectedRows: r.affectedRows };
+
+  if (updated.affectedRows > 0) return updated;
+
+  // Row nahi hai: username staff profile se lo
+  const [inserted] = await pool.query(
+    `INSERT INTO auth_credentials
+       (staff_id, username, password_hash, password_changed_at)
+     SELECT id, email, ?, UTC_TIMESTAMP()
+     FROM uc_staff_profile
+     WHERE id = ?`,
+    [passwordHash, staffId],
+  );
+
+  return inserted;
 };
 
 // ─── Sessions & login audit (all auth timestamps are UTC) ─────────────────────
 
-export const hashToken = (token) => crypto.createHash("sha256").update(String(token)).digest("hex");
+export const hashToken = (token) =>
+  crypto.createHash("sha256").update(String(token)).digest("hex");
 
 export const clientInfo = (req) => ({
-  ip: (req?.headers?.["x-forwarded-for"] || "").split(",")[0].trim() || req?.ip || null,
+  ip:
+    (req?.headers?.["x-forwarded-for"] || "").split(",")[0].trim() ||
+    req?.ip ||
+    null,
   userAgent: (req?.headers?.["user-agent"] || "").slice(0, 512) || null,
 });
 
 const jwtExpiry = (token) => {
   try {
-    const payload = JSON.parse(Buffer.from(String(token).split(".")[1], "base64url").toString());
+    const payload = JSON.parse(
+      Buffer.from(String(token).split(".")[1], "base64url").toString(),
+    );
     return typeof payload.exp === "number" ? payload.exp : null;
   } catch {
     return null;
   }
 };
 
-export const createSession = async (staffId, refreshToken, { ip = null, userAgent = null } = {}) => {
+export const createSession = async (
+  staffId,
+  refreshToken,
+  { ip = null, userAgent = null } = {},
+) => {
   const exp = jwtExpiry(refreshToken);
   const [r] = await pool.query(
     // Two logins by the same person in the same second produce the same JWT; in that case
@@ -419,7 +558,10 @@ export const createSession = async (staffId, refreshToken, { ip = null, userAgen
        ip_address = VALUES(ip_address), user_agent = VALUES(user_agent), last_used_at = UTC_TIMESTAMP()`,
     [staffId, hashToken(refreshToken), ip, userAgent, exp, exp],
   );
-  await pool.query("UPDATE auth_credentials SET last_login_at = UTC_TIMESTAMP() WHERE staff_id = ?", [staffId]);
+  await pool.query(
+    "UPDATE auth_credentials SET last_login_at = UTC_TIMESTAMP() WHERE staff_id = ?",
+    [staffId],
+  );
   return r.insertId;
 };
 
@@ -443,7 +585,11 @@ export const touchSession = async (refreshToken) => {
 };
 
 // Revokes the session for this token, or every open session of the staff member when no token is given.
-export const revokeSessions = async (staffId, refreshToken = null, reason = "logout") => {
+export const revokeSessions = async (
+  staffId,
+  refreshToken = null,
+  reason = "logout",
+) => {
   const params = [reason, staffId];
   let sql = `UPDATE auth_sessions SET revoked_at = UTC_TIMESTAMP(), revoked_reason = ?
              WHERE staff_id = ? AND revoked_at IS NULL`;
@@ -457,7 +603,13 @@ export const revokeSessions = async (staffId, refreshToken = null, reason = "log
 
 // Never lets an audit-log failure break a login or logout.
 export const logLoginEvent = async ({
-  staffId = null, sessionId = null, username = null, eventType, failureReason = null, ip = null, userAgent = null,
+  staffId = null,
+  sessionId = null,
+  username = null,
+  eventType,
+  failureReason = null,
+  ip = null,
+  userAgent = null,
 }) => {
   try {
     await pool.query(

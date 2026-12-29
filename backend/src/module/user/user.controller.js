@@ -540,12 +540,19 @@ const getSingaleUser = asyncHandler(async (req, res) => {
 });
 
 const changePassword = asyncHandler(async (req, res) => {
-  const id = req.user.id;
-  const { confirmPassword, newPassword } = req.body;
-  console.log(confirmPassword, newPassword);
+  const id = req.user?.staff_id ?? req.user?.staffId ?? req.user?.id;
+  const { newPassword, confirmPassword } = req.body;
 
-  if (!confirmPassword || !newPassword) {
-    throw new ApiError(400, "Username and new password are required");
+  if (!id) {
+    throw new ApiError(401, "Unauthorized");
+  }
+
+  if (!newPassword || !confirmPassword) {
+    throw new ApiError(400, "New password and confirm password are required");
+  }
+
+  if (newPassword !== confirmPassword) {
+    throw new ApiError(400, "Passwords do not match");
   }
 
   if (newPassword.length < 6) {
@@ -558,9 +565,9 @@ const changePassword = asyncHandler(async (req, res) => {
     throw new ApiError(404, "User not found");
   }
 
-  const result = await updatePasswordById(id, confirmPassword);
+  const result = await updatePasswordById(id, newPassword);
 
-  if (result.affectedRows === 0) {
+  if (!result || result.affectedRows === 0) {
     throw new ApiError(500, "Password update failed");
   }
 
