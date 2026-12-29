@@ -5,16 +5,20 @@ const isPasswordCorrect = async (plainPassword, hashedPassword) => {
   return await bcrypt.compare(plainPassword, hashedPassword);
 };
 
+const nextLogoutTime = () => {
+  const logout = new Date();
+  logout.setUTCHours(17, 30, 0, 0); // 17:30 UTC = 11:00 PM IST
+  if (logout <= new Date()) logout.setUTCDate(logout.getUTCDate() + 1);
+  return Math.floor(logout.getTime() / 1000);
+};
+
 const generateTokens = (id) => {
-  const accessToken = jwt.sign({ id }, process.env.ACCESS_TOKEN_SECRET, {
-    expiresIn: "1d",
-  });
+  const payload = { id, exp: nextLogoutTime() };
 
-  const refreshToken = jwt.sign({ id }, process.env.REFRESH_TOKEN_SECRET, {
-    expiresIn: "7d",
-  });
-
-  return { accessToken, refreshToken };
+  return {
+    accessToken: jwt.sign(payload, process.env.ACCESS_TOKEN_SECRET),
+    refreshToken: jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET),
+  };
 };
 
 const generateEmployeeId = async (branchId, employeeId) => {

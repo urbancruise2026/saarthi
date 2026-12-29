@@ -52,7 +52,7 @@ axiosInstance.interceptors.response.use(
     const skipRefreshUrls = [
       "/auth/check-auth",
       "/user/login",
-      " link/generate-onboarding-link",
+      "link/generate-onboarding-link",
     ];
     if (skipRefreshUrls.some((url) => originalRequest.url?.includes(url))) {
       return Promise.reject(error); // ✅ redirect nahi, sirf reject

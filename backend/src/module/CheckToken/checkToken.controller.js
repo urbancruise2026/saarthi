@@ -1,157 +1,100 @@
-// controllers/authController.js
 import jwt from "jsonwebtoken";
 import { findUserById, updateUserRefreshToken } from "./checkToken.model.js";
-import { clientInfo, logLoginEvent, touchSession } from "../user/staff.repository.js";
+import {
+  clientInfo,
+  logLoginEvent,
+  touchSession,
+} from "../user/staff.repository.js";
 import { ApiResponse } from "../../utils/ApiResponse.js";
-import { ApiError } from "../../utils/ApiError.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
+
+const ACCESS_SECONDS = 15 * 60;
+
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+};
+
+const unauthorized = (res, message) => {
+  res.clearCookie("accessToken", cookieOptions);
+  res.clearCookie("refreshToken", cookieOptions);
+  return res
+    .status(401)
+    .json({ success: false, message, isAuthenticated: false });
+};
+
+const toResponse = (user) => ({
+  id: user.id,
+  name: user.name,
+  email: user.email,
+  role_id: user.role_id,
+  role_name: user.role_name,
+  department_id: user.department_id,
+  manager_id: user.manager_id,
+  is_active: user.is_active,
+});
+
+// Token galat ya expire ho to null
+const verify = (token, secret) => {
+  if (!token) return null;
+  try {
+    return jwt.verify(token, secret);
+  } catch {
+    return null;
+  }
+};
 
 export const checkAuth = async (req, res) => {
   try {
-    const accessToken = req.cookies.accessToken;
-    const refreshToken = req.cookies.refreshToken;
+    const { accessToken, refreshToken } = req.cookies;
 
-    console.log("Check Auth - Cookies:", {
-      accessToken: !!accessToken,
-      refreshToken: !!refreshToken,
-    });
+    const access = verify(accessToken, process.env.ACCESS_TOKEN_SECRET);
+    const refresh = access
+      ? null
+      : verify(refreshToken, process.env.REFRESH_TOKEN_SECRET);
+    const decoded = access || refresh;
 
-    if (!accessToken && !refreshToken) {
-      throw new ApiError(401, "No tokens found");
-    }
+    if (!decoded)
+      return unauthorized(res, "Session expired, please login again");
 
-    if (accessToken) {
+    const user = await findUserById(decoded.id);
+    if (!user) return unauthorized(res, "User not found");
+    if (user.is_active === 0)
+      return unauthorized(res, "User account is deactivated");
+
+    if (refresh) {
+      // Naya access token refresh token (11 PM) se aage nahi jayega
+      const now = Math.floor(Date.now() / 1000);
+      const exp = Math.min(now + ACCESS_SECONDS, refresh.exp);
+
+      const newAccessToken = jwt.sign(
+        { id: user.id, role_id: user.role_id, email: user.email, exp },
+        process.env.ACCESS_TOKEN_SECRET,
+      );
+
+      res.cookie("accessToken", newAccessToken, {
+        ...cookieOptions,
+        maxAge: (exp - now) * 1000,
+      });
+
       try {
-        const decoded = jwt.verify(
-          accessToken,
-          process.env.ACCESS_TOKEN_SECRET,
-        );
-
-        const user = await findUserById(decoded.id);
-
-        if (!user) {
-          return res.status(401).json({
-            success: false,
-            message: "User not found",
-            isAuthenticated: false,
+        if (await touchSession(refreshToken)) {
+          await logLoginEvent({
+            staffId: user.id,
+            eventType: "token_refresh",
+            ...clientInfo(req),
           });
         }
-
-        const { password, ...userWithoutPassword } = user;
-
-        return res.status(200).json({
-          success: true,
-          isAuthenticated: true,
-          data: {
-            id: userWithoutPassword.id,
-            uuid: userWithoutPassword.uuid,
-            name: userWithoutPassword.name,
-            email: userWithoutPassword.email,
-            role_id: userWithoutPassword.role_id,
-            role_name: userWithoutPassword.role_name,
-            department_id: userWithoutPassword.department_id,
-            manager_id: userWithoutPassword.manager_id,
-            is_active: userWithoutPassword.is_active,
-          },
-        });
-      } catch (accessError) {
-        console.log("Access token expired, trying refresh token");
+      } catch (sessionError) {
+        console.error("Session update failed:", sessionError.message);
       }
     }
 
-    if (refreshToken) {
-      try {
-        const decoded = jwt.verify(
-          refreshToken,
-          process.env.REFRESH_TOKEN_SECRET,
-        );
-
-        const user = await findUserById(decoded.id);
-
-        if (!user) {
-          return res.status(401).json({
-            success: false,
-            message: "User not found",
-            isAuthenticated: false,
-          });
-        }
-
-        if (user.is_active === 0) {
-          return res.status(401).json({
-            success: false,
-            message: "User account is deactivated",
-            isAuthenticated: false,
-          });
-        }
-
-        const newAccessToken = jwt.sign(
-          {
-            id: user.id,
-            uuid: user.uuid,
-            role_id: user.role_id,
-            email: user.email,
-          },
-          process.env.ACCESS_TOKEN_SECRET,
-          { expiresIn: "15m" },
-        );
-
-        // Record that this session was used (no effect for tokens issued before the migration
-        // that are not in auth_sessions).
-        try {
-          if (await touchSession(refreshToken)) {
-            await logLoginEvent({ staffId: user.id, eventType: "token_refresh", ...clientInfo(req) });
-          }
-        } catch (sessionError) {
-          console.error("Session update failed:", sessionError.message);
-        }
-
-        res.cookie("accessToken", newAccessToken, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === "production",
-          sameSite: "lax",
-          maxAge: 15 * 60 * 1000,
-        });
-
-        // Password ko response se hatao
-        const { password, ...userWithoutPassword } = user;
-
-        return res.status(200).json({
-          success: true,
-          isAuthenticated: true,
-          data: {
-            id: userWithoutPassword.id,
-            uuid: userWithoutPassword.uuid,
-            name: userWithoutPassword.name,
-            email: userWithoutPassword.email,
-            role_id: userWithoutPassword.role_id,
-            role_name: userWithoutPassword.role_name,
-            department_id: userWithoutPassword.department_id,
-            manager_id: userWithoutPassword.manager_id,
-            is_active: userWithoutPassword.is_active,
-          },
-          message: "Token refreshed successfully",
-        });
-      } catch (refreshError) {
-       
-         console.log("Refresh token expired:", refreshError.message);
-
-      
-        res.clearCookie("accessToken");
-        res.clearCookie("refreshToken");
-
-        return res.status(401).json({
-          success: false,
-          message: "Refresh token expired",
-          isAuthenticated: false,
-        });
-      }
-    }
-
- 
-    return res.status(401).json({
-      success: false,
-      message: "Authentication failed",
-      isAuthenticated: false,
+    return res.status(200).json({
+      success: true,
+      isAuthenticated: true,
+      data: toResponse(user),
     });
   } catch (error) {
     console.error("Check auth error:", error);
@@ -164,18 +107,20 @@ export const checkAuth = async (req, res) => {
 };
 
 export const userLogout = asyncHandler(async (req, res) => {
-  await updateUserRefreshToken(req.user.id, null, req.cookies?.refreshToken || null);
-  await logLoginEvent({ staffId: req.user.id, eventType: "logout", ...clientInfo(req) });
-  console.log(req.user.id);
-  const options = {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-  };
+  await updateUserRefreshToken(
+    req.user.id,
+    null,
+    req.cookies?.refreshToken || null,
+  );
+  await logLoginEvent({
+    staffId: req.user.id,
+    eventType: "logout",
+    ...clientInfo(req),
+  });
 
   return res
     .status(200)
-    .clearCookie("accessToken", options)
-    .clearCookie("refreshToken", options)
+    .clearCookie("accessToken", cookieOptions)
+    .clearCookie("refreshToken", cookieOptions)
     .json(new ApiResponse(200, [], "User Logged Out Successfully"));
 });

@@ -22,7 +22,6 @@ export interface EmployeeFilters {
 // Login
 export const loginUser = async (data: LoginData): Promise<Employee> => {
   try {
-    console.log("Login API called with data:", data);
     const response = await axiosInstance.post<
       ApiResponse<{
         user: Employee;

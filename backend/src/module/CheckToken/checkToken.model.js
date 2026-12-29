@@ -1,4 +1,3 @@
-// controllers/checkToken.model.js
 import { pool } from "../../config/mySqlDB.js";
 import { hashToken, revokeSessions } from "../user/staff.repository.js";
 
@@ -24,13 +23,17 @@ export const findUserById = async (id) => {
   try {
     const [rows] = await pool.execute(
       `
-      SELECT 
+      SELECT
         u.id,
         u.firstName,
         u.lastName,
         u.officeEmail,
         u.userName,
         u.passportPhotoUploaded,
+        u.is_active,
+        u.role_id,
+        u.department_id,
+        u.manager_id,
         r.role_name,
         d.department_name,
         dg.designation_name
@@ -47,17 +50,25 @@ export const findUserById = async (id) => {
     if (!user) return null;
 
     // ✅ Sirf zaruri fields return karo - sensitive data bahar na jaye
+    const fullName = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
+
     return {
       id: user.id,
       firstName: user.firstName,
       lastName: user.lastName,
-      fullName: `${user.firstName} ${user.lastName}`,
-      email: user.OfficeEmail,
+      fullName,
+      name: fullName,
+      email: user.officeEmail,
       userName: user.userName,
       profileImage: user.passportPhotoUploaded,
+      is_active: user.is_active,
+      role_id: user.role_id,
+      role_name: user.role_name,
       role: user.role_name,
+      department_id: user.department_id,
       department: user.department_name,
       designation: user.designation_name,
+      manager_id: user.manager_id,
     };
   } catch (error) {
     console.error("findUserById error:", error);
@@ -72,8 +83,8 @@ export const findUserByRefreshToken = async (refreshToken) => {
   try {
     const [rows] = await pool.execute(
       `
-      SELECT 
-        u.*, 
+      SELECT
+        u.*,
         r.role_name
       FROM auth_sessions s
       JOIN uc_staff_profile u ON u.id = s.staff_id
@@ -95,7 +106,11 @@ export const findUserByRefreshToken = async (refreshToken) => {
 
 // Logout: revokes the session for `currentRefreshToken` (from the cookie), or every open
 // session of the user when no token is available. Sessions live in auth_sessions.
-export const updateUserRefreshToken = async (userId, refreshToken, currentRefreshToken = null) => {
+export const updateUserRefreshToken = async (
+  userId,
+  refreshToken,
+  currentRefreshToken = null,
+) => {
   if (!userId) throw new Error("User ID is required");
 
   try {
