@@ -1,7 +1,7 @@
 import { Router } from "express";
 import {
   changePassword,
-  changePasswordbyUserName,
+  expireAllPasswordsController,
   getActiveEmployeeCountByOfficeController,
   getActiveEmployeesGroupedController,
   getAllEmployee,
@@ -25,7 +25,7 @@ const router = Router();
 
 // ---------- Public routes (no token) ----------
 router.route("/login").post(loginUser);
-router.route("/changepasswordbyusername").post(changePasswordbyUserName);
+
 // router.get("/export-all-details", exportAllEmployeeDetails);
 
 // ---------- Protected routes ----------
@@ -39,6 +39,7 @@ router.route("/current-user").get(getCurrentUser);
 router.route("/hr-employees").get(getHREmployeesController);
 router.route("/status").get(getEmployeeBYStatus);
 router.route("/change-password").post(changePassword);
+router.route("/expire-all-passwords").post(expireAllPasswordsController);
 router
   .route("/reporting-managers/:departmentName")
   .get(getAllReportingManagerWithDepartment);

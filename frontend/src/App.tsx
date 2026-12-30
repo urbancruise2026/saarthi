@@ -51,6 +51,7 @@ import Attendance from "./pages/Attendance";
 import AttendanceCalendar from "./pages/Calendar";
 import TrainingManager from "./pages/TrainingModule";
 import ActiveEmployee from "./pages/ActiveEmployee";
+import ChangePasswordPage from "./pages/ChangePasswordPage";
 
 const queryClient = new QueryClient();
 
@@ -96,6 +97,11 @@ const App = () => (
 
               {/* ── Protected ── */}
               <Route element={<PrivateRoute />}>
+                {/* 👇 ye line yahan */}
+                <Route
+                  path="/change-password"
+                  element={<ChangePasswordPage />}
+                />
                 <Route element={<AppLayout />}>
                   {/* Always accessible (authenticated users) */}
                   <Route path="/self-profile" element={<Profile />} />

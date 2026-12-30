@@ -299,3 +299,20 @@ export const updateEmployeeActiveStatus = async (
     );
   }
 };
+
+export const expireAllPasswords = async (): Promise<{ count: number }> => {
+  try {
+    const response = await axiosInstance.post("/user/expire-all-passwords", {
+      confirm: "EXPIRE_ALL",
+    });
+
+    if (response.data?.success) {
+      return response.data.data;
+    }
+    throw new Error(response.data?.message || "Failed to expire passwords");
+  } catch (error: any) {
+    throw new Error(
+      error.response?.data?.message || error.message || "Something went wrong",
+    );
+  }
+};

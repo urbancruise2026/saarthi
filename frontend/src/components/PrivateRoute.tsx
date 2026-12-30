@@ -47,6 +47,13 @@ export function PrivateRoute({ children, allowedRoles }: PrivateRouteProps) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
 
+  if (
+    currentEmployee?.passwordExpired &&
+    location.pathname !== "/change-password"
+  ) {
+    return <Navigate to="/change-password" replace />;
+  }
+
   const userRole = (currentEmployee?.access_role as AccessRole) ?? "EMPLOYEE";
   const dashboardRoute = ROLE_DASHBOARD_MAP[userRole] ?? "/employee-dashboard";
 

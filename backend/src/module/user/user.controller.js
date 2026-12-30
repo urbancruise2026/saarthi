@@ -16,7 +16,6 @@ import {
   updateEmployeeStatus,
   findUserByUserName,
   findUserById,
-  updatePasswordByUsername,
   updatePasswordById,
   getReportingManagerWithDepartment,
   getHREmployees,
@@ -28,13 +27,16 @@ import {
 } from "./user.model.js";
 
 import {
+  expireAllPasswords,
   generateEmployeeId,
   generateTempId,
   generateTokens,
   isPasswordCorrect,
+  isPasswordExpired,
+  isSamePassword,
+  markPasswordChanged,
 } from "./user.service.js";
 import { clientInfo, logLoginEvent } from "./staff.repository.js";
-import { pool } from "../../config/mySqlDB.js";
 
 const registerUser = asyncHandler(async (req, res) => {
   const {
@@ -280,6 +282,10 @@ const loginUser = asyncHandler(async (req, res) => {
   };
 
   const fullUser = await findUserById(user.id);
+  if (fullUser) {
+    delete fullUser.password; // 👈 hash response mein nahi jayega
+  }
+  const passwordExpired = await isPasswordExpired(user.id);
 
   res
     .status(200)
@@ -292,6 +298,7 @@ const loginUser = asyncHandler(async (req, res) => {
           user: fullUser,
           accessToken,
           refreshToken,
+          passwordExpired,
         },
         "User logged in successfully",
       ),
@@ -306,10 +313,19 @@ const getCurrentUser = asyncHandler(async (req, res) => {
     throw new ApiError(404, "Current user not found");
   }
 
+  // 👇 naya: password aur refreshToken response se bahar
+  const { password, refreshToken, ...safeUser } = currentUser;
+
+  const passwordExpired = await isPasswordExpired(id);
+
   res
     .status(200)
     .json(
-      new ApiResponse(200, currentUser, "Current user fetched successfully"),
+      new ApiResponse(
+        200,
+        { ...safeUser, passwordExpired },
+        "Current user fetched successfully",
+      ),
     );
 });
 
@@ -546,58 +562,32 @@ const changePassword = asyncHandler(async (req, res) => {
   if (!id) {
     throw new ApiError(401, "Unauthorized");
   }
-
   if (!newPassword || !confirmPassword) {
     throw new ApiError(400, "New password and confirm password are required");
   }
-
   if (newPassword !== confirmPassword) {
     throw new ApiError(400, "Passwords do not match");
   }
-
   if (newPassword.length < 6) {
     throw new ApiError(400, "Password must be at least 6 characters");
   }
 
   const user = await findUserById(id);
-
   if (!user) {
     throw new ApiError(404, "User not found");
   }
 
-  const result = await updatePasswordById(id, newPassword);
+  // 👇 same password check
+  if (await isSamePassword(id, newPassword)) {
+    throw new ApiError(400, "New password must be different from old password");
+  }
 
+  const result = await updatePasswordById(id, newPassword);
   if (!result || result.affectedRows === 0) {
     throw new ApiError(500, "Password update failed");
   }
 
-  return res
-    .status(200)
-    .json(new ApiResponse(200, null, "Password changed successfully"));
-});
-
-const changePasswordbyUserName = asyncHandler(async (req, res) => {
-  const { username, newPassword } = req.body;
-
-  if (!username || !newPassword) {
-    throw new ApiError(400, "username and new password are required");
-  }
-
-  if (newPassword.length < 6) {
-    throw new ApiError(400, "Password must be at least 6 characters");
-  }
-
-  const user = await findUserByUserName(username);
-
-  if (!user) {
-    throw new ApiError(404, "User not found");
-  }
-
-  const result = await updatePasswordByUsername(username, newPassword);
-
-  if (result.affectedRows === 0) {
-    throw new ApiError(500, "Password update failed");
-  }
+  await markPasswordChanged(id);
 
   return res
     .status(200)
@@ -954,6 +944,24 @@ const toggleEmployeeActive = asyncHandler(async (req, res) => {
 //   );
 // });
 
+const expireAllPasswordsController = asyncHandler(async (req, res) => {
+  const admin = await findUserById(req.user.id);
+  if (admin?.access_role !== "SUPER_ADMIN") {
+    throw new ApiError(403, "Only Super Admin can do this");
+  }
+
+  // galti se hit na ho jaye
+  if (req.body?.confirm !== "EXPIRE_ALL") {
+    throw new ApiError(400, "Confirmation required");
+  }
+
+  const count = await expireAllPasswords();
+
+  return res
+    .status(200)
+    .json(new ApiResponse(200, { count }, "All passwords expired"));
+});
+
 export {
   registerUser,
   loginUser,
@@ -967,11 +975,11 @@ export {
   updateEmployeeStatusController,
   getSingaleUser,
   changePassword,
-  changePasswordbyUserName,
   getAllReportingManagerWithDepartment,
   getHREmployeesController,
   getAllEmployeesWithShiftController,
   getActiveEmployeesGroupedController,
   getActiveEmployeeCountByOfficeController,
   toggleEmployeeActive,
+  expireAllPasswordsController,
 };

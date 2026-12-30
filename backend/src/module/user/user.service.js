@@ -4,7 +4,19 @@ import { pool } from "../../config/mySqlDB.js";
 const isPasswordCorrect = async (plainPassword, hashedPassword) => {
   return await bcrypt.compare(plainPassword, hashedPassword);
 };
+const PASSWORD_EXPIRY_DAYS = 15;
 
+const isPasswordExpired = async (staffId) => {
+  const [[row]] = await pool.query(
+    `SELECT (password_changed_at IS NULL
+       OR password_changed_at < NOW() - INTERVAL ? DAY) AS expired
+     FROM auth_credentials
+     WHERE staff_id = ?`,
+    [PASSWORD_EXPIRY_DAYS, staffId],
+  );
+
+  return Boolean(row?.expired);
+};
 const nextLogoutTime = () => {
   const logout = new Date();
   logout.setUTCHours(17, 30, 0, 0); // 17:30 UTC = 11:00 PM IST
@@ -264,10 +276,35 @@ const cleanUserUpdateData = (data) => {
   return cleanData;
 };
 
+const markPasswordChanged = (staffId) =>
+  pool.query(
+    "UPDATE auth_credentials SET password_changed_at = NOW() WHERE staff_id = ?",
+    [staffId],
+  );
+
+const isSamePassword = async (staffId, plainPassword) => {
+  const [[row]] = await pool.query(
+    "SELECT password_hash FROM auth_credentials WHERE staff_id = ?",
+    [staffId],
+  );
+  return row ? bcrypt.compare(plainPassword, row.password_hash) : false;
+};
+
+const expireAllPasswords = async () => {
+  const [result] = await pool.query(
+    "UPDATE auth_credentials SET password_changed_at = NULL",
+  );
+  return result.affectedRows;
+};
+
 export {
   generateTokens,
   isPasswordCorrect,
+  isPasswordExpired,
+  markPasswordChanged,
+  isSamePassword, // 👈 ye
   generateEmployeeId,
   cleanUserUpdateData,
   generateTempId,
+  expireAllPasswords,
 };

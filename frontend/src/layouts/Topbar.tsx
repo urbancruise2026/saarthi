@@ -23,11 +23,12 @@ import {
   currentEmployeeThunk,
   logoutEmployeeThunk,
 } from "@/redux/features/userSlice";
-import { ChangePasswordModal } from "@/components/Changepasswordmodal";
+
 import AsetDropdown from "@/components/dropdown/asetsDropdown";
 import DocumentDropdown from "@/components/dropdown/documentDropdown";
 import axios from "axios";
 import { useAccessControl } from "@/utils/Accesscontrol";
+import ChangePasswordPage from "@/pages/ChangePasswordPage";
 
 interface TopbarProps {
   onMenuClick?: () => void;
@@ -44,7 +45,6 @@ export function Topbar({ onMenuClick }: TopbarProps) {
   const notifications = useAppSelector((s) => s.notifications.notifications);
   const unread = notifications.filter((n) => !n.read);
 
-  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => {
@@ -315,7 +315,7 @@ export function Topbar({ onMenuClick }: TopbarProps) {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 className="gap-2 mt-1"
-                onClick={() => setIsPasswordModalOpen(true)}
+                onClick={() => navigate("/change-password")}
               >
                 <Lock size={14} /> Change Password
               </DropdownMenuItem>
@@ -330,11 +330,6 @@ export function Topbar({ onMenuClick }: TopbarProps) {
           </DropdownMenu>
         </div>
       </header>
-
-      <ChangePasswordModal
-        open={isPasswordModalOpen}
-        onClose={() => setIsPasswordModalOpen(false)}
-      />
     </>
   );
 }

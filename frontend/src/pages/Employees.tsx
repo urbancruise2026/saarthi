@@ -46,6 +46,7 @@ import { Pagination } from "@/components/Pagination/Pagination";
 import BranchFilter from "@/components/FilterComponent/BranchFilter";
 import DepartmentFilter from "@/components/FilterComponent/DepartmentFilter";
 import EmployeeFilter from "@/components/FilterComponent/EmployeeFilter";
+import ExpireAllPasswordsButton from "@/components/expireAllPasswords/ExpireAllPasswordsButton";
 
 const formatDate = (date?: string | null) => {
   if (!date) return "-";
@@ -222,26 +223,22 @@ export default function Employees() {
               className="w-full pl-9 pr-4 py-2 text-sm rounded-lg border-2 border-border border-purple-200 bg-white focus:outline-none focus:ring-2 focus:ring-ring placeholder:text-purple-700"
             />
           </div>
-
           <BranchFilter
             value={branchFilter}
             onChange={handleBranchChange}
             className={filterCls}
           />
-
           <DepartmentFilter
             value={departmentFilter}
             onChange={handleDepartmentChange}
             className={filterCls}
           />
-
           <EmployeeFilter
             value={employeeFilter}
             onChange={handleEmployeeChange}
             branchId={branchFilter}
             className={filterCls}
           />
-
           <Select
             value={statusFilter}
             onValueChange={(v) =>
@@ -262,13 +259,13 @@ export default function Employees() {
               <SelectItem value="draft">Draft</SelectItem>
             </SelectContent>
           </Select>
-
           <button
             onClick={clearFilters}
             className="h-10 px-3 text-sm rounded-xl border-2 border-purple-200 text-purple-600 hover:bg-purple-50 hover:border-purple-300 transition-colors"
           >
             Clear
           </button>
+          <ExpireAllPasswordsButton /> {/* 👈 ye line */}
         </div>
       </div>
       {/* Table */}

@@ -15,6 +15,7 @@ import {
   getEmployees,
   EmployeeFilters,
   updateEmployeeActiveStatus,
+  expireAllPasswords,
 } from "./userAPi";
 
 // ─── Pagination Meta Type ────────────────────────────────────────────────────
@@ -249,6 +250,18 @@ export const toggleEmployeeActiveThunk = createAsyncThunk<
     }
   },
 );
+
+export const expireAllPasswordsThunk = createAsyncThunk<
+  { count: number },
+  void,
+  { rejectValue: string }
+>("Employee/expireAllPasswords", async (_, { rejectWithValue }) => {
+  try {
+    return await expireAllPasswords();
+  } catch (error: any) {
+    return rejectWithValue(error.message || "Failed to expire passwords");
+  }
+});
 
 // ─── Slice ────────────────────────────────────────────────────────────────────
 const EmployeeSlice = createSlice({

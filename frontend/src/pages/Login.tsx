@@ -16,7 +16,7 @@ import { loginEmployeeThunk } from "@/redux/features/userSlice";
 import { toast } from "sonner";
 import logo from "@/assets/sarthia.png";
 import companylogo from "@/assets/urbanlogo1.png";
-import { ChangePasswordModal } from "@/components/Changepasswordmodal";
+
 
 export default function Login() {
   const navigate = useNavigate();
