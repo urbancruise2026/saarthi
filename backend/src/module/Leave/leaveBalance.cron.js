@@ -3,12 +3,12 @@ import { carryForwardLeave, creditMonthlyLeave } from "./leaveBalance.model.js";
 // apne leave balance model ka sahi path yahan set karo
 
 // Carry forward: har 1 January ko 12:10 AM (pehle chalega)
-const CARRY_FORWARD_CRON_EXPRESSION = "10 0 1 1 *";
+const CARRY_FORWARD_CRON_EXPRESSION = "10 0 1 5 *";
 
 // Monthly credit: har mahine ki 1 tareekh ko 12:30 AM
 // TEST: 1 Dec ko 2:50 PM (IST) pe chalega (neeche wali original line comment me hai)
-const MONTHLY_CREDIT_CRON_EXPRESSION = "10 16 1 12 *";
-// const MONTHLY_CREDIT_CRON_EXPRESSION = "30 0 1 * *";
+// const MONTHLY_CREDIT_CRON_EXPRESSION = "10 16 31 12 *";
+const MONTHLY_CREDIT_CRON_EXPRESSION = "30 0 1 * *";
 
 let tasks = [];
 
