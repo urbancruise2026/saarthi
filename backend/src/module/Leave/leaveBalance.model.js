@@ -126,7 +126,7 @@ export const creditMonthlyLeave = async (year, month) => {
        JOIN leave_types lt ON lt.id = p.leave_type_id
        WHERE lt.is_monthly_credit = 1
          AND e.is_active = 1
-         AND COALESCE(TRIM(emp.employment_type), '') <> 'Probation'
+         AND TRIM(emp.employment_type) = 'Full-time'
          AND emp.joining_date <= LAST_DAY(?)
          AND ? BETWEEN p.effective_from AND COALESCE(p.effective_to, '9999-12-31')
          AND NOT EXISTS (
