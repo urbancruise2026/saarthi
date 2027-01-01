@@ -43,7 +43,11 @@ const MONTH_MAP: Record<string, number> = {
 };
 
 const ALL_MONTHS = Object.keys(MONTH_MAP);
-const YEARS = ["2024", "2025", "2026"];
+const START_YEAR = 2024;
+const YEARS = Array.from(
+  { length: new Date().getFullYear() - START_YEAR + 1 },
+  (_, i) => String(START_YEAR + i),
+);
 const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 
 const STATUS_TO_CODE: Record<string, string> = {

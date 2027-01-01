@@ -236,7 +236,7 @@ export const getLeaveSummary = async ({
     const params = [year];
 
     // comp_offs ke filters (year nahi lagta)
-    const coWhere = ["c.status = 'Available'"];
+    const coWhere = ["c.status = 'Available'"]; 
     const coParams = [];
 
     if (employeeId) {
